@@ -508,7 +508,7 @@ const DEF_CFG = {nome:"",piva:"",cf:"",indirizzo:"",citta:"",telefono:"",email:"
 const DEF_LISTINO_RAW = [
   {id:"sr-piccole", nome:"Smontaggio e rimontaggio · Auto piccole", tag:"smont./rimont. auto piccola", voci:[["Smontaggio e rimontaggio completo",180,220],["Paraurti disassemblato",60,60,1],["Paraurti",40,40,1],["Imperiale",60,60],["Porte anteriori (x2)",25,25],["Porte posteriori (x2)",15,15]]},
   {id:"sr-grandi", nome:"Smontaggio e rimontaggio · Auto grandi / furgoni", tag:"smont./rimont. auto grande", voci:[["Smontaggio e rimontaggio completo",210,250],["Paraurti disassemblato",70,70,1],["Paraurti",50,50,1],["Imperiale",60,60],["Porte anteriori",30,30],["Porte posteriori",20,20]]},
-  {id:"sost", nome:"Sostituzioni", tag:"sostituzione", voci:[["Cofano",20,50],["Parafango",40,60,1,1],["Porta",70,70,1],["Paraurti",50,70,1],["Portellone posteriore",70,100],["Gruppo radiatori",80,140,0,1],["Rivestimento",70,120,0,1]]},
+  {id:"sost", nome:"Sostituzioni", tag:"sostituzione", voci:[["Cofano",20,50],["Parafango",40,60,1,1],["Porta",70,70,1],["Paraurti",50,70,1],["Portellone posteriore",70,100],["Gruppo radiatori",80,140,0,1],["Rivestimento",70,120,0,1],["Sostituzione generica",0,0,1,0,1]]},
   {id:"front", nome:"Frontali", tag:"", voci:[["Musata",400,600]]},
   {id:"airbag", nome:"Airbags", tag:"airbag", voci:[["Cruscotto",200,300],["Tendina",40,40,0,1],["Cintura",25,35,1]]},
   {id:"cristalli", nome:"Cristalli", tag:"", voci:[["Parabrezza (sigillante incluso)",80,100],["Lunotto (sigillante incluso)",50,80],["Scendente",50,50]]},
@@ -516,8 +516,13 @@ const DEF_LISTINO_RAW = [
   {id:"servizi", nome:"Servizi", tag:"", voci:[["Diagnosi",50,50]]}
 ];
 const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
-const DEF_LISTINO = DEF_LISTINO_RAW.map(s => ({id:s.id, nome:s.nome, tag:s.tag, voci:s.voci.map(([nome,min,max,cad,ast]) => ({id:s.id+"-"+slug(nome), nome, min, max:max??min, cad:!!cad, ast:!!ast}))}));
-const normListino = secs => Array.isArray(secs) && secs.length ? secs.map(s => ({id:String(s.id||slug(s.nome)), nome:String(s.nome||""), tag:String(s.tag||""), voci:(Array.isArray(s.voci)?s.voci:[]).map(v => ({id:String(v.id||s.id+"-"+slug(v.nome)), nome:String(v.nome||""), min:num(v.min), max:num(v.max)||num(v.min), cad:!!v.cad, ast:!!v.ast}))})) : DEF_LISTINO;
+const DEF_LISTINO = DEF_LISTINO_RAW.map(s => ({id:s.id, nome:s.nome, tag:s.tag, voci:s.voci.map(([nome,min,max,cad,ast,libero]) => ({id:s.id+"-"+slug(nome), nome, min, max:max??min, cad:!!cad, ast:!!ast, libero:!!libero}))}));
+const GENERICA = {id:"sost-sostituzione-generica", nome:"Sostituzione generica", min:0, max:0, cad:true, ast:false, libero:true};
+const normListino = secs => { if (!(Array.isArray(secs) && secs.length)) return DEF_LISTINO;
+  const out = secs.map(s => ({id:String(s.id||slug(s.nome)), nome:String(s.nome||""), tag:String(s.tag||""), voci:(Array.isArray(s.voci)?s.voci:[]).map(v => ({id:String(v.id||s.id+"-"+slug(v.nome)), nome:String(v.nome||""), min:num(v.min), max:num(v.max)||num(v.min), cad:!!v.cad, ast:!!v.ast, libero:!!v.libero}))}));
+  // un listino salvato prima di questa versione riceve comunque la voce generica
+  const sost = out.find(x=>x.id==="sost"); if (sost && !sost.voci.some(v=>v.libero)) sost.voci.push({...GENERICA});
+  return out; };
 const rangeTxt = v => v.max>v.min ? `${eur(v.min)} – ${eur(v.max)}` : eur(v.min);
 
 const S = {cfg:{...DEF_CFG}, listino:DEF_LISTINO, clienti:[], ore:[], appuntamenti:[], incassi:[], spese:[], preventivi:[], loaded:{}, status:"loading"};
@@ -1189,9 +1194,10 @@ function formPrev(p = {}){
     return `<details ${n?"open":""}><summary>${esc(s.nome)}<span class="cnt chip ${n?"c-fat":"c-mute"}" data-cnt="${esc(s.id)}">${n?n+" scelte":rangeTxt({min:Math.min(...s.voci.map(v=>v.min)),max:Math.max(...s.voci.map(v=>v.max))})}</span></summary>
     <div class="lv lv-head"><span>Voce</span><span style="text-align:right">Q.tà</span><span style="text-align:right">Prezzo €</span></div>
     ${s.voci.map(v => { const r = byId[v.id], on = !!r;
-      return `<div class="lv ${on?"on":""}" data-lv="${esc(v.id)}"><label><input type="checkbox" data-lchk="${esc(v.id)}" data-sec="${esc(s.id)}" ${on?"checked":""}><span>${esc(v.nome)}${v.cad?" <small style=\"display:inline\">cad.</small>":""}${v.ast?" *":""}<small>${rangeTxt(v)}</small></span></label>
+      return `<div class="lv ${on?"on":""}" data-lv="${esc(v.id)}"><label><input type="checkbox" data-lchk="${esc(v.id)}" data-sec="${esc(s.id)}" ${on?"checked":""}><span>${esc(v.nome)}${v.cad?" <small style=\"display:inline\">cad.</small>":""}${v.ast?" *":""}<small>${v.libero?"scrivi tu cosa e il prezzo":rangeTxt(v)}</small></span></label>
       <input type="text" inputmode="decimal" aria-label="Quantità ${esc(v.nome)}" data-lq="${esc(v.id)}" value="${esc(on?r.qta:1)}" ${on?"":"disabled"} ${v.cad?"":'readonly tabindex="-1" style="border-color:transparent;background:transparent"'}>
-      <input type="text" inputmode="decimal" aria-label="Prezzo ${esc(v.nome)}" data-lp="${esc(v.id)}" value="${esc(on?r.prezzo:v.min)}" ${on?"":"disabled"}></div>`; }).join("")}
+      <input type="text" inputmode="decimal" aria-label="Prezzo ${esc(v.nome)}" data-lp="${esc(v.id)}" value="${esc(on?r.prezzo:(v.libero?"":v.min))}" ${v.libero?'placeholder="€"':""} ${on?"":"disabled"}>
+      ${v.libero?`<input type="text" aria-label="Cosa sostituisci" data-ld="${esc(v.id)}" placeholder="Cosa sostituisci? (es. specchietto retrovisore)" value="${esc(on?(r.det ?? String(r.descrizione||"").replace(/^Sostituzione:?\s*/,"")):"")}" ${on?"":"disabled"} style="grid-column:1/-1;text-align:left">`:""}</div>`; }).join("")}
     </details>`; }).join("");
   const anyAst = S.listino.some(s=>s.voci.some(v=>v.ast));
   openSheet(p.id?`Preventivo ${p.numero}/${p.anno}`:"Nuovo preventivo", `<div class="form">
@@ -1300,10 +1306,12 @@ function drawTot(){
 function toggleVoce(id, on){
   const c = formPrev.cur, v = S.listino.flatMap(s=>s.voci.map(x=>({...x, tag:s.tag}))).find(x=>x.id===id); if (!v) return;
   const row = document.querySelector(`[data-lv="${CSS.escape(id)}"]`);
-  const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]");
+  const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]"), dt = row.querySelector("[data-ld]");
   c.righe = c.righe.filter(r=>r.listinoId!==id);
-  if (on) c.righe.push({listinoId:id, descrizione:v.nome+(v.tag?` (${v.tag})`:""), qta:num(q.value)||1, prezzo:num(pz.value)});
-  q.disabled = pz.disabled = !on; row.classList.toggle("on", on);
+  if (on) c.righe.push(v.libero ? {listinoId:id, det:dt.value.trim(), descrizione:"Sostituzione"+(dt.value.trim()?": "+dt.value.trim():""), qta:num(q.value)||1, prezzo:num(pz.value)}
+                 : {listinoId:id, descrizione:v.nome+(v.tag?` (${v.tag})`:""), qta:num(q.value)||1, prezzo:num(pz.value)});
+  q.disabled = pz.disabled = !on; if (dt) dt.disabled = !on; row.classList.toggle("on", on);
+  if (on && dt && !dt.value) dt.focus();
   const sec = row.querySelector("[data-lchk]").dataset.sec, s = S.listino.find(x=>x.id===sec);
   const n = s.voci.filter(x=>c.righe.some(r=>r.listinoId===x.id)).length, cnt = document.querySelector(`[data-cnt="${CSS.escape(sec)}"]`);
   if (cnt){ cnt.textContent = n ? n+" scelte" : rangeTxt({min:Math.min(...s.voci.map(v=>v.min)),max:Math.max(...s.voci.map(v=>v.max))}); cnt.className = "cnt chip "+(n?"c-fat":"c-mute"); }
@@ -1467,7 +1475,7 @@ const ACT = {
       tipoLavoro: val("pTipo"),
       oreDettaglio: isOrario() ? oreSel().map(x=>({data:x.data, ore:num(x.ore), descrizione:x.descrizione||"", targa:x.targa||""})).sort((a,b)=>a.data.localeCompare(b.data)) : [],
       righe:righeOut, aggiustamento:adj, aggNota:val("pAdjNota"), metodo:p.metodo||"bonifico", incassato, dataIncasso:incassato ? (val("pDInc")||today()) : null, ...calcPrev(righeOut, adj)};
-    if (!o.clienteId || !righeOut.length){ toast(isOrario() ? "Scegli il cliente e scrivi le ore di lavoro" : "Scegli il cliente e spunta almeno una voce"); return; }
+    if (!o.clienteId){ toast("Scegli il cliente"); return; }
     if (!db){ toast("Dati non disponibili: ricarica la pagina"); return; }
     const id = p.id || db.collection("preventivi").doc().id;
     if (!(await save("preventivi", id, o))) return;
@@ -1535,6 +1543,7 @@ document.addEventListener("change", e => {
 document.addEventListener("input", e => {
   const ds = e.target.dataset || {};
   if (ds.r!==undefined && formPrev.cur){ formPrev.cur.righe[Number(ds.r)][ds.f] = e.target.value; drawTot(); return; }
+  if (ds.ld && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===ds.ld); if (r){ r.det = e.target.value.trim(); r.descrizione = "Sostituzione" + (r.det ? ": " + r.det : ""); } return; }
   if ((ds.lq || ds.lp) && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===(ds.lq||ds.lp)); if (r){ r[ds.lq?"qta":"prezzo"] = e.target.value; drawTot(); } return; }
   if (e.target.id==="q"){ UI.q = e.target.value; $("#qRes").innerHTML = risultatiHtml(UI.q); return; }
   if (e.target.id==="pq"){ UI.prevQ = e.target.value; $("#prevList").innerHTML = prevListHtml((UI._prevBase||[]).filter(p=>cerca(p, UI.prevQ))); return; }
