@@ -517,6 +517,13 @@ const DEF_LISTINO_RAW = [
 ];
 const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
 const DEF_LISTINO = DEF_LISTINO_RAW.map(s => ({id:s.id, nome:s.nome, tag:s.tag, voci:s.voci.map(([nome,min,max,cad,ast,libero]) => ({id:s.id+"-"+slug(nome), nome, min, max:max??min, cad:!!cad, ast:!!ast, libero:!!libero}))}));
+// smontaggio e rimontaggio: si può fare anche solo una delle due cose
+const MODI_SR = [["entrambi","Smontaggio e rimontaggio",1],["smonto","Solo smontaggio",.5],["monto","Solo rimontaggio",.5]];
+const isSR = secId => String(secId||"").startsWith("sr-");
+const voceById = id => { for (const s of S.listino) for (const v of s.voci) if (v.id===id) return {...v, tag:s.tag, secId:s.id}; return null; };
+const descVoce = (v, modo) => { if (!isSR(v.secId) || !modo || modo==="entrambi") return v.nome+(v.tag?` (${v.tag})`:"");
+  const mezzo = String(v.tag||"").replace(/^smont\.\/rimont\.\s*/,"");
+  return `${v.nome} \u2013 solo ${modo==="smonto"?"smontaggio":"rimontaggio"}${mezzo?` (${mezzo})`:""}`; };
 const GENERICA = {id:"sost-sostituzione-generica", nome:"Sostituzione generica", min:0, max:0, cad:true, ast:false, libero:true};
 const normListino = secs => { if (!(Array.isArray(secs) && secs.length)) return DEF_LISTINO;
   const out = secs.map(s => ({id:String(s.id||slug(s.nome)), nome:String(s.nome||""), tag:String(s.tag||""), voci:(Array.isArray(s.voci)?s.voci:[]).map(v => ({id:String(v.id||s.id+"-"+slug(v.nome)), nome:String(v.nome||""), min:num(v.min), max:num(v.max)||num(v.min), cad:!!v.cad, ast:!!v.ast, libero:!!v.libero}))}));
@@ -1197,7 +1204,8 @@ function formPrev(p = {}){
       return `<div class="lv ${on?"on":""}" data-lv="${esc(v.id)}"><label><input type="checkbox" data-lchk="${esc(v.id)}" data-sec="${esc(s.id)}" ${on?"checked":""}><span>${esc(v.nome)}${v.cad?" <small style=\"display:inline\">cad.</small>":""}${v.ast?" *":""}<small>${v.libero?"scrivi tu cosa e il prezzo":rangeTxt(v)}</small></span></label>
       <input type="text" inputmode="decimal" aria-label="Quantità ${esc(v.nome)}" data-lq="${esc(v.id)}" value="${esc(on?r.qta:1)}" ${on?"":"disabled"} ${v.cad?"":'readonly tabindex="-1" style="border-color:transparent;background:transparent"'}>
       <input type="text" inputmode="decimal" aria-label="Prezzo ${esc(v.nome)}" data-lp="${esc(v.id)}" value="${esc(on?r.prezzo:(v.libero?"":v.min))}" ${v.libero?'placeholder="€"':""} ${on?"":"disabled"}>
-      ${v.libero?`<input type="text" aria-label="Cosa sostituisci" data-ld="${esc(v.id)}" placeholder="Cosa sostituisci? (es. specchietto retrovisore)" value="${esc(on?(r.det ?? String(r.descrizione||"").replace(/^Sostituzione:?\s*/,"")):"")}" ${on?"":"disabled"} style="grid-column:1/-1;text-align:left">`:""}</div>`; }).join("")}
+      ${v.libero?`<input type="text" aria-label="Cosa sostituisci" data-ld="${esc(v.id)}" placeholder="Cosa sostituisci? (es. specchietto retrovisore)" value="${esc(on?(r.det ?? String(r.descrizione||"").replace(/^Sostituzione:?\s*/,"")):"")}" ${on?"":"disabled"} style="grid-column:1/-1;text-align:left">`:""}
+      ${isSR(s.id)?`<select data-lm="${esc(v.id)}" aria-label="Lavoro su ${esc(v.nome)}" ${on?"":"disabled"} style="grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px">${MODI_SR.map(([k,l])=>`<option value="${k}" ${((on&&r.modo)||"entrambi")===k?"selected":""}>${l}</option>`).join("")}</select>`:""}</div>`; }).join("")}
     </details>`; }).join("");
   const anyAst = S.listino.some(s=>s.voci.some(v=>v.ast));
   openSheet(p.id?`Preventivo ${p.numero}/${p.anno}`:"Nuovo preventivo", `<div class="form">
@@ -1306,11 +1314,11 @@ function drawTot(){
 function toggleVoce(id, on){
   const c = formPrev.cur, v = S.listino.flatMap(s=>s.voci.map(x=>({...x, tag:s.tag}))).find(x=>x.id===id); if (!v) return;
   const row = document.querySelector(`[data-lv="${CSS.escape(id)}"]`);
-  const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]"), dt = row.querySelector("[data-ld]");
+  const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]"), dt = row.querySelector("[data-ld]"), md = row.querySelector("[data-lm]");
   c.righe = c.righe.filter(r=>r.listinoId!==id);
   if (on) c.righe.push(v.libero ? {listinoId:id, det:dt.value.trim(), descrizione:"Sostituzione"+(dt.value.trim()?": "+dt.value.trim():""), qta:num(q.value)||1, prezzo:num(pz.value)}
-                 : {listinoId:id, descrizione:v.nome+(v.tag?` (${v.tag})`:""), qta:num(q.value)||1, prezzo:num(pz.value)});
-  q.disabled = pz.disabled = !on; if (dt) dt.disabled = !on; row.classList.toggle("on", on);
+                 : {listinoId:id, ...(md?{modo:md.value}:{}), descrizione:descVoce(voceById(id)||v, md?md.value:""), qta:num(q.value)||1, prezzo:num(pz.value)});
+  q.disabled = pz.disabled = !on; if (dt) dt.disabled = !on; if (md) md.disabled = !on; row.classList.toggle("on", on);
   if (on && dt && !dt.value) dt.focus();
   const sec = row.querySelector("[data-lchk]").dataset.sec, s = S.listino.find(x=>x.id===sec);
   const n = s.voci.filter(x=>c.righe.some(r=>r.listinoId===x.id)).length, cnt = document.querySelector(`[data-cnt="${CSS.escape(sec)}"]`);
@@ -1468,7 +1476,7 @@ const ACT = {
   addRiga: () => { formPrev.cur.righe.push({descrizione:"",qta:1,prezzo:""}); drawRighe(); const ins = $("#righe").querySelectorAll('[data-f="descrizione"]'); ins[ins.length-1]?.focus(); },
   delRiga: d => { formPrev.cur.righe.splice(Number(d.k),1); drawRighe(); },
   savePrev: async () => { const p = formPrev.cur; const data = val("pData"); const anno = p.anno || Number(data.slice(0,4)) || new Date().getFullYear();
-    const righeOut = righeCorrenti().filter(x=>x.descrizione||num(x.prezzo)).map(x=>({...(x.listinoId?{listinoId:x.listinoId}:{}), ...(x.oraria?{oraria:true}:{}), descrizione:String(x.descrizione||""), qta:num(x.qta), prezzo:r2(num(x.prezzo))}));
+    const righeOut = righeCorrenti().filter(x=>x.descrizione||num(x.prezzo)).map(x=>({...(x.listinoId?{listinoId:x.listinoId}:{}), ...(x.modo?{modo:x.modo}:{}), ...(x.oraria?{oraria:true}:{}), descrizione:String(x.descrizione||""), qta:num(x.qta), prezzo:r2(num(x.prezzo))}));
     const adj = curAdj(), incassato = document.getElementById("pInc").checked;
     let stato = val("pStato"); if (incassato && (stato==="bozza" || stato==="inviato")) stato = "accettato";
     const o = {...(p.esempio?{esempio:true}:{}), foto:(p.foto||[]).map(f=>({id:f.id})), numero:p.numero||nextPrevNum(anno), anno, data, clienteId:val("pCli"), stato, targa:isOrario()?"":normPlate(val("pTarga")), modello:isOrario()?"":val("pMod"), oggetto:val("pOgg"), note:val("pNote"),
@@ -1555,6 +1563,10 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const ds = e.target.dataset || {};
   if (ds.lchk && formPrev.cur) toggleVoce(ds.lchk, e.target.checked);
+  if (ds.lm && formPrev.cur){ const v = voceById(ds.lm), r = formPrev.cur.righe.find(x=>x.listinoId===ds.lm);
+    const f = (MODI_SR.find(m=>m[0]===e.target.value)||MODI_SR[0])[2], pz = document.querySelector(`[data-lp="${CSS.escape(ds.lm)}"]`);
+    const prezzo = r2(num(v && v.min) * f); if (pz) pz.value = String(prezzo);
+    if (r && v){ r.modo = e.target.value; r.prezzo = prezzo; r.descrizione = descVoce(v, r.modo); drawTot(); } }
   if (e.target.id==="pFoto" && formPrev.cur){ const fs = [...e.target.files]; e.target.value = ""; if (fs.length) addFoto(fs); }
   if (ds.tipoSel){ const bx = document.getElementById(ds.tipoSel+"-altroBox"); if (bx){ bx.hidden = e.target.value!=="Altro"; if (!bx.hidden) document.getElementById(ds.tipoSel+"-altro").focus(); } }
   if (e.target.id==="pCli" && formPrev.cur && document.getElementById("pTipo")){ const t = cliente(e.target.value)?.tipoLavoro || "";
