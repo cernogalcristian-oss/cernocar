@@ -671,7 +671,8 @@ const normT = t => String(t||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 function cerca(x, q){
   q = String(q||"").trim(); if (q.length < 2) return true;
   const n = normT(q), ql = q.toLowerCase();
-  if (n.length >= 2 && normT(x.targa).includes(n)) return true;
+  if (n.length >= 2 && [x.targa, ...(x.veicoli||[]).map(v=>v.targa)].some(t=>normT(t).includes(n))) return true;
+  if ((x.veicoli||[]).some(v=>String(v.modello||"").toLowerCase().includes(String(q).trim().toLowerCase()))) return true;
   return [x.modello, x.oggetto, x.descrizione].some(t => String(t||"").toLowerCase().includes(ql));
 }
 function risultatiHtml(q){
@@ -1017,7 +1018,7 @@ function vPreventivi(){
 function prevListHtml(list){
   return list.length ? `<div class="list">${list.map(rowPrev).join("")}</div>` : (UI.prevQ ? emptyBox("Nessun preventivo trovato",`Nessuna targa o modello contiene “${esc(UI.prevQ)}”.`) : emptyBox("Nessun preventivo","Tocca “Preventivo”, spunta le voci del listino e ottieni subito il totale."));
 }
-function rowPrev(p){const d=new Date(p.data+"T12:00:00");const st=PREV_ST[p.stato]||PREV_ST.bozza;return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div><div class="what"><div class="t">N. ${esc(p.numero)}/${esc(p.anno)} · ${esc(cliNome(p.clienteId))}</div><div class="s">${plate(p.targa)}<span>${esc(p.oggetto||"")}</span></div><div class="s">${p.tipoLavoro?`<span class="chip c-mute">${esc(p.tipoLavoro)}</span>`:""}<span class="chip ${st[1]}">${st[0]}</span>${prevMet(p)==="contanti"?`<span class="chip c-cash">Contanti</span>`:`<span class="chip c-bon">Bonifico</span>`}${prevPaid(p)?`<span class="chip c-ok">Incassato</span>`:p.stato==="accettato"?`<span class="chip c-wait">Da incassare</span>`:""}</div></div><div class="amt"><span class="num">${eur(num(p.totale))}</span></div></button>`}
+function rowPrev(p){const d=new Date(p.data+"T12:00:00");const st=PREV_ST[p.stato]||PREV_ST.bozza;return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div><div class="what"><div class="t">N. ${esc(p.numero)}/${esc(p.anno)} · ${esc(cliNome(p.clienteId))}</div><div class="s">${plate(p.targa)}${(p.veicoli||[]).length>1?`<span class="chip c-mute">${p.veicoli.length} veicoli</span>`:""}<span>${esc(p.oggetto||"")}</span></div><div class="s">${p.tipoLavoro?`<span class="chip c-mute">${esc(p.tipoLavoro)}</span>`:""}<span class="chip ${st[1]}">${st[0]}</span>${prevMet(p)==="contanti"?`<span class="chip c-cash">Contanti</span>`:`<span class="chip c-bon">Bonifico</span>`}${prevPaid(p)?`<span class="chip c-ok">Incassato</span>`:p.stato==="accettato"?`<span class="chip c-wait">Da incassare</span>`:""}</div></div><div class="amt"><span class="num">${eur(num(p.totale))}</span></div></button>`}
 
 
 /* --- Carrozzerie --- */
@@ -1191,28 +1192,21 @@ function formPrev(p = {}){
   const oreRow = (cur.righe||[]).find(r=>r.oraria);
   cur.righe = (cur.righe||[]).filter(r=>!r.oraria);
   cur._pagaTouched = !!oreRow;
+  cur.veicoli = Array.isArray(cur.veicoli) && cur.veicoli.length ? cur.veicoli : [{id:"v1", targa:p.targa||"", modello:p.modello||""}];
+  for (const r of cur.righe) if (!r.veicoloId) r.veicoloId = cur.veicoli[0].id;
+  cur._v = cur.veicoli[0].id;
+  const v0 = cur.veicoli[0];
   const tipoIni = p.tipoLavoro || cliente(p.clienteId)?.tipoLavoro || "";
   const hourly = orarioTipo(tipoIni);
   const oreV = oreRow ? oreRow.qta : "", pagaV = oreRow ? oreRow.prezzo : (num(cliente(p.clienteId)?.tariffa) || num(S.cfg.tariffa));
   formPrev.cur = cur;
-  const byId = {}; for (const r of cur.righe) if (r.listinoId) byId[r.listinoId] = r;
-  const picker = S.listino.map(s => {
-    const n = s.voci.filter(v=>byId[v.id]).length;
-    return `<details ${n?"open":""}><summary>${esc(s.nome)}<span class="cnt chip ${n?"c-fat":"c-mute"}" data-cnt="${esc(s.id)}">${n?n+" scelte":rangeTxt({min:Math.min(...s.voci.map(v=>v.min)),max:Math.max(...s.voci.map(v=>v.max))})}</span></summary>
-    <div class="lv lv-head"><span>Voce</span><span style="text-align:right">Q.tà</span><span style="text-align:right">Prezzo €</span></div>
-    ${s.voci.map(v => { const r = byId[v.id], on = !!r;
-      return `<div class="lv ${on?"on":""}" data-lv="${esc(v.id)}"><label><input type="checkbox" data-lchk="${esc(v.id)}" data-sec="${esc(s.id)}" ${on?"checked":""}><span>${esc(v.nome)}${v.cad?" <small style=\"display:inline\">cad.</small>":""}${v.ast?" *":""}<small>${v.libero?"scrivi tu cosa e il prezzo":rangeTxt(v)}</small></span></label>
-      <input type="text" inputmode="decimal" aria-label="Quantità ${esc(v.nome)}" data-lq="${esc(v.id)}" value="${esc(on?r.qta:1)}" ${on?"":"disabled"} ${v.cad?"":'readonly tabindex="-1" style="border-color:transparent;background:transparent"'}>
-      <input type="text" inputmode="decimal" aria-label="Prezzo ${esc(v.nome)}" data-lp="${esc(v.id)}" value="${esc(on?r.prezzo:(v.libero?"":v.min))}" ${v.libero?'placeholder="€"':""} ${on?"":"disabled"}>
-      ${v.libero?`<input type="text" aria-label="Cosa sostituisci" data-ld="${esc(v.id)}" placeholder="Cosa sostituisci? (es. specchietto retrovisore)" value="${esc(on?(r.det ?? String(r.descrizione||"").replace(/^Sostituzione:?\s*/,"")):"")}" ${on?"":"disabled"} style="grid-column:1/-1;text-align:left">`:""}
-      ${isSR(s.id)?`<select data-lm="${esc(v.id)}" aria-label="Lavoro su ${esc(v.nome)}" ${on?"":"disabled"} style="grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px">${MODI_SR.map(([k,l])=>`<option value="${k}" ${((on&&r.modo)||"entrambi")===k?"selected":""}>${l}</option>`).join("")}</select>`:""}</div>`; }).join("")}
-    </details>`; }).join("");
   const anyAst = S.listino.some(s=>s.voci.some(v=>v.ast));
   openSheet(p.id?`Preventivo ${p.numero}/${p.anno}`:"Nuovo preventivo", `<div class="form">
     <div class="field full"><label for="pCli">Cliente</label><select id="pCli">${cliOptions(p.clienteId)}</select></div>${quickCli("pCli")}
     ${fld("pData","Data",p.data,"date")}
     <div class="field"><label for="pStato">Stato</label><select id="pStato">${Object.entries(PREV_ST).map(([k,v])=>`<option value="${k}" ${p.stato===k?"selected":""}>${v[0]}</option>`).join("")}</select></div>
-    <div data-car ${hourly?"hidden":""} style="display:contents">${fld("pTarga","Targa",p.targa,"text",false,'autocapitalize="characters"')}${fld("pMod","Auto",p.modello)}</div>
+    <div data-car ${hourly?"hidden":""} class="field full" id="vBar"></div>
+    <div data-car ${hourly?"hidden":""} style="display:contents">${fld("pTarga","Targa",v0.targa,"text",false,'autocapitalize="characters"')}${fld("pMod","Auto",v0.modello)}</div>
     <input type="hidden" id="pTipo" value="${esc(tipoIni)}"><div class="field"><label>Tipo di lavoro</label><div id="pTipoLab" style="padding:9px 0;font-weight:600">${tipoLab(tipoIni)}</div></div>
     ${fld("pOgg",hourly?"Cosa hai fatto":"Oggetto",p.oggetto,"text",true,hourly?'placeholder="es. Saldatura e montaggio scarico"':'placeholder="es. Riparazione fiancata sinistra"')}
   </div>
@@ -1220,8 +1214,8 @@ function formPrev(p = {}){
     <div class="form"><div class="field"><label for="pOre">Ore di lavoro</label><input id="pOre" type="text" inputmode="decimal" value="${esc(oreV)}" placeholder="es. 6"></div>
     <div class="field"><label for="pPaga">Paga oraria (€/h)</label><input id="pPaga" type="text" inputmode="decimal" value="${esc(pagaV)}"></div></div>
     <div class="hint" id="oreCalc"></div><div id="oreSegnate"></div></div>
-  <div class="box" data-modo="listino" ${hourly?"hidden":""}><h3>Listino ${new Date().getFullYear()}</h3><div class="hint" style="margin-top:-6px">Spunta le voci. Il prezzo parte dal minimo della fascia: puoi cambiarlo.</div>
-    <div class="listino">${picker}</div>${anyAst?`<div class="hint">* Richiede la rimozione di componenti adiacenti: il prezzo può variare.</div>`:""}</div>
+  <div class="box" data-modo="listino" ${hourly?"hidden":""}><h3 id="pickerTitle">Listino ${new Date().getFullYear()}</h3><div class="hint" style="margin-top:-6px">Spunta le voci. Il prezzo parte dal minimo della fascia: puoi cambiarlo.</div>
+    <div class="listino" id="pickerBox">${pickerHtml(cur)}</div>${anyAst?`<div class="hint">* Richiede la rimozione di componenti adiacenti: il prezzo può variare.</div>`:""}</div>
   <div class="box" data-modo="listino" ${hourly?"hidden":""}><h3>Altre voci</h3>
     <div class="righe" id="righe"></div><button class="btn small ghost" data-act="addRiga" style="align-self:flex-start">${I.plus}Aggiungi voce libera</button></div>
   <div class="box"><h3>Sconto o aggiunta sul totale</h3>
@@ -1243,7 +1237,7 @@ function formPrev(p = {}){
   `<div class="totbox" id="pTot"></div>${p.id?delBtn("delPrev"):""}<span class="grow"></span><button class="btn primary" data-act="savePrev">Salva preventivo</button>`);
   $("#modal .sheet-foot").classList.add("sticky");
   cur._oreIds = p.id ? S.ore.filter(o=>o.preventivoId===p.id).map(o=>o.id) : [];
-  drawRighe(); incHint(); drawFoto(); drawOre();
+  drawRighe(); incHint(); drawFoto(); drawOre(); drawVBar();
   if (cur._applyOre){ delete cur._applyOre; applyOre(); }
 }
 function drawFoto(){
@@ -1284,7 +1278,7 @@ function incHint(){
 }
 function drawRighe(){
   const r = formPrev.cur.righe;
-  const free = r.map((x,k)=>({x,k})).filter(o=>!o.x.listinoId);
+  const free = r.map((x,k)=>({x,k})).filter(o=>!o.x.listinoId && (!o.x.veicoloId || o.x.veicoloId===formPrev.cur._v));
   $("#righe").innerHTML = free.length ? `<div class="riga hint" style="font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.05em"><span>Voce</span><span>Q.tà</span><span>Prezzo €</span><span></span></div>` + free.map(({x,k})=>`<div class="riga"><input aria-label="Voce" data-r="${k}" data-f="descrizione" value="${esc(x.descrizione)}"><input aria-label="Quantità" data-r="${k}" data-f="qta" inputmode="decimal" value="${esc(x.qta)}"><input aria-label="Prezzo" data-r="${k}" data-f="prezzo" inputmode="decimal" value="${esc(x.prezzo)}"><button class="x" data-act="delRiga" data-k="${k}" aria-label="Togli voce">×</button></div>`).join("") : `<div class="hint">Per lavori fuori listino (es. ore di manodopera).</div>`;
   drawTot();
 }
@@ -1303,6 +1297,7 @@ function righeCorrenti(){
 const curAdj = () => (formPrev.cur.adjSign==="-" ? -1 : 1) * r2(Math.abs(num(val("pAdj"))));
 function drawTot(){
   const el = $("#pTot"); if (!el) return;
+  drawVBar();
   const rr = righeCorrenti(), adj = curAdj(), t = calcPrev(rr, adj);
   const n = rr.filter(x=>x.descrizione||num(x.prezzo)).length;
   const oc = $("#oreCalc"); if (oc) oc.textContent = isOrario() ? `${String(num(val("pOre"))).replace(".",",")} h × ${eur(num(val("pPaga")))} = ${eur(r2(num(val("pOre"))*num(val("pPaga"))))}` : "";
@@ -1311,17 +1306,46 @@ function drawTot(){
   if (t.iva) parts.push(`IVA ${eur(t.iva)}`);
   el.innerHTML = `<span class="hint">${esc(parts.join(" · "))}</span><span class="big">${eur(t.totale)}</span>`;
 }
+function pickerHtml(cur){
+  const byId = {}; for (const r of cur.righe) if (r.listinoId && r.veicoloId===cur._v) byId[r.listinoId] = r;
+  return S.listino.map(s => {
+    const n = s.voci.filter(v=>byId[v.id]).length;
+    return `<details ${n?"open":""}><summary>${esc(s.nome)}<span class="cnt chip ${n?"c-fat":"c-mute"}" data-cnt="${esc(s.id)}">${n?n+" scelte":rangeTxt({min:Math.min(...s.voci.map(v=>v.min)),max:Math.max(...s.voci.map(v=>v.max))})}</span></summary>
+    <div class="lv lv-head"><span>Voce</span><span style="text-align:right">Q.tà</span><span style="text-align:right">Prezzo €</span></div>
+    ${s.voci.map(v => { const r = byId[v.id], on = !!r;
+      return `<div class="lv ${on?"on":""}" data-lv="${esc(v.id)}"><label><input type="checkbox" data-lchk="${esc(v.id)}" data-sec="${esc(s.id)}" ${on?"checked":""}><span>${esc(v.nome)}${v.cad?" <small style=\"display:inline\">cad.</small>":""}${v.ast?" *":""}<small>${v.libero?"scrivi tu cosa e il prezzo":rangeTxt(v)}</small></span></label>
+      <input type="text" inputmode="decimal" aria-label="Quantità ${esc(v.nome)}" data-lq="${esc(v.id)}" value="${esc(on?r.qta:1)}" ${on?"":"disabled"} ${v.cad?"":'readonly tabindex="-1" style="border-color:transparent;background:transparent"'}>
+      <input type="text" inputmode="decimal" aria-label="Prezzo ${esc(v.nome)}" data-lp="${esc(v.id)}" value="${esc(on?r.prezzo:(v.libero?"":v.min))}" ${v.libero?'placeholder="€"':""} ${on?"":"disabled"}>
+      ${v.libero?`<input type="text" aria-label="Cosa sostituisci" data-ld="${esc(v.id)}" placeholder="Cosa sostituisci? (es. specchietto retrovisore)" value="${esc(on?(r.det ?? String(r.descrizione||"").replace(/^Sostituzione:?\s*/,"")):"")}" ${on?"":"disabled"} style="grid-column:1/-1;text-align:left">`:""}
+      ${isSR(s.id)?`<select data-lm="${esc(v.id)}" aria-label="Lavoro su ${esc(v.nome)}" ${on?"":"disabled"} style="grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px">${MODI_SR.map(([k,l])=>`<option value="${k}" ${((on&&r.modo)||"entrambi")===k?"selected":""}>${l}</option>`).join("")}</select>`:""}</div>`; }).join("")}
+    </details>`; }).join("");
+}
+function veicoloLab(v, i){ return `${i+1} \u00b7 ${normPlate(v.targa)||v.modello||"Veicolo"}`; }
+function drawVBar(){
+  const c = formPrev.cur, el = $("#vBar"); if (!c || !el) return;
+  const tot = id => r2(c.righe.filter(r=>r.veicoloId===id).reduce((a,r)=>a+num(r.qta)*num(r.prezzo),0));
+  el.innerHTML = `<label>Veicoli in questo preventivo</label><div class="filters">${c.veicoli.map((v,i)=>`<button type="button" class="btn small ${v.id===c._v?"primary":""}" data-act="vSel" data-k="${esc(v.id)}">${esc(veicoloLab(v,i))} <span style="opacity:.8">\u00b7 ${eur(tot(v.id))}</span></button>`).join("")}
+    <button type="button" class="btn small ghost" data-act="vAdd">${I.plus}Aggiungi veicolo</button>
+    ${c.veicoli.length>1?`<button type="button" class="btn small danger" data-act="vDel">${c._vDel?"Sicuro? Togli":"Togli questo veicolo"}</button>`:""}</div>`;
+  const t = $("#pickerTitle"); if (t) t.textContent = c.veicoli.length>1 ? `Listino \u00b7 veicolo ${c.veicoli.findIndex(v=>v.id===c._v)+1}` : `Listino ${new Date().getFullYear()}`;
+}
+function selVeicolo(id){
+  const c = formPrev.cur; c._v = id; c._vDel = false;
+  const v = c.veicoli.find(x=>x.id===id) || c.veicoli[0];
+  document.getElementById("pTarga").value = v.targa||""; document.getElementById("pMod").value = v.modello||"";
+  $("#pickerBox").innerHTML = pickerHtml(c); drawRighe(); drawVBar();
+}
 function toggleVoce(id, on){
   const c = formPrev.cur, v = S.listino.flatMap(s=>s.voci.map(x=>({...x, tag:s.tag}))).find(x=>x.id===id); if (!v) return;
   const row = document.querySelector(`[data-lv="${CSS.escape(id)}"]`);
   const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]"), dt = row.querySelector("[data-ld]"), md = row.querySelector("[data-lm]");
-  c.righe = c.righe.filter(r=>r.listinoId!==id);
-  if (on) c.righe.push(v.libero ? {listinoId:id, det:dt.value.trim(), descrizione:"Sostituzione"+(dt.value.trim()?": "+dt.value.trim():""), qta:num(q.value)||1, prezzo:num(pz.value)}
-                 : {listinoId:id, ...(md?{modo:md.value}:{}), descrizione:descVoce(voceById(id)||v, md?md.value:""), qta:num(q.value)||1, prezzo:num(pz.value)});
+  c.righe = c.righe.filter(r=>!(r.listinoId===id && r.veicoloId===c._v));
+  if (on) c.righe.push(v.libero ? {veicoloId:c._v, listinoId:id, det:dt.value.trim(), descrizione:"Sostituzione"+(dt.value.trim()?": "+dt.value.trim():""), qta:num(q.value)||1, prezzo:num(pz.value)}
+                 : {veicoloId:c._v, listinoId:id, ...(md?{modo:md.value}:{}), descrizione:descVoce(voceById(id)||v, md?md.value:""), qta:num(q.value)||1, prezzo:num(pz.value)});
   q.disabled = pz.disabled = !on; if (dt) dt.disabled = !on; if (md) md.disabled = !on; row.classList.toggle("on", on);
   if (on && dt && !dt.value) dt.focus();
   const sec = row.querySelector("[data-lchk]").dataset.sec, s = S.listino.find(x=>x.id===sec);
-  const n = s.voci.filter(x=>c.righe.some(r=>r.listinoId===x.id)).length, cnt = document.querySelector(`[data-cnt="${CSS.escape(sec)}"]`);
+  const n = s.voci.filter(x=>c.righe.some(r=>r.listinoId===x.id && r.veicoloId===c._v)).length, cnt = document.querySelector(`[data-cnt="${CSS.escape(sec)}"]`);
   if (cnt){ cnt.textContent = n ? n+" scelte" : rangeTxt({min:Math.min(...s.voci.map(v=>v.min)),max:Math.max(...s.voci.map(v=>v.max))}); cnt.className = "cnt chip "+(n?"c-fat":"c-mute"); }
   drawTot();
 }
@@ -1338,6 +1362,22 @@ async function syncIncasso(pid, p){
   await save("incassi", iid, o);
 }
 
+const rigaDoc = x => `<tr><td>${esc(x.descrizione)}</td><td class="r">${esc(String(num(x.qta)).replace(".",","))}</td><td class="r">${eur(num(x.prezzo))}</td><td class="r">${eur(r2(num(x.qta)*num(x.prezzo)))}</td></tr>`;
+function gruppiVeicoli(p){
+  const vv = Array.isArray(p.veicoli) ? p.veicoli : [], righe = p.righe || [];
+  if (vv.length < 2) return null;
+  const g = vv.map((v,i)=>({v, i, righe: righe.filter(r=>r.veicoloId===v.id)}));
+  const altre = righe.filter(r=>!vv.some(v=>v.id===r.veicoloId));
+  if (altre.length) g.push({v:null, i:-1, righe:altre});
+  return g.filter(x=>x.righe.length || x.v);
+}
+function righeDocHtml(p){
+  const g = gruppiVeicoli(p);
+  if (!g) return (p.righe||[]).map(rigaDoc).join("");
+  return g.map(x => `<tr><td colspan="4" style="padding-top:12px"><b>${x.v ? `Veicolo ${x.i+1}: ${esc([x.v.modello, x.v.targa].filter(Boolean).join(" \u00b7 ") || "senza targa")}` : "Altre voci"}</b></td></tr>`
+    + x.righe.map(rigaDoc).join("")
+    + `<tr><td colspan="3" class="r muted">Subtotale${x.v?" veicolo "+(x.i+1):""}</td><td class="r">${eur(r2(x.righe.reduce((a,r)=>a+num(r.qta)*num(r.prezzo),0)))}</td></tr>`).join("");
+}
 function prevDoc(p, src, zoom){
   src = src || (f => blobUrl(f.id));
   const foto = Array.isArray(p.foto) ? p.foto : [];
@@ -1347,9 +1387,9 @@ function prevDoc(p, src, zoom){
   <div style="text-align:right"><b>${esc(cfg.nome||"Il tuo nome / ditta")}</b><div class="muted">${esc(cfg.indirizzo)} ${esc(cfg.citta)}<br>${!cash&&cfg.piva?"P.IVA "+esc(cfg.piva)+(cfg.telefono?" · ":""):""}${cfg.telefono?esc(cfg.telefono):""}</div></div></div>
   <div><div class="muted">Cliente</div><b>${esc(c.nome||"")}</b><div class="muted">${esc([c.indirizzo,c.citta].filter(Boolean).join(", "))}${!cash&&c.piva?" · P.IVA "+esc(c.piva):""}</div></div>
   ${p.tipoLavoro?`<div><b>Tipo di lavoro:</b> ${esc(p.tipoLavoro)}</div>`:""}
-  ${p.oggetto||p.targa?`<div><b>Oggetto:</b> ${esc(p.oggetto||"")}${p.targa?` · Veicolo ${esc(p.modello||"")} targa ${esc(p.targa)}`:""}</div>`:""}
+  ${p.oggetto||p.targa||(p.veicoli||[]).length>1?`<div><b>Oggetto:</b> ${esc(p.oggetto||"")}${(p.veicoli||[]).length>1?`${p.oggetto?" · ":""}${p.veicoli.length} veicoli`:(p.targa?` · Veicolo ${esc(p.modello||"")} targa ${esc(p.targa)}`:"")}</div>`:""}
   <div class="tablewrap"><table><thead><tr><th>Descrizione</th><th class="r">Ore/Q.tà</th><th class="r">Prezzo</th><th class="r">Importo</th></tr></thead><tbody>
-  ${(p.righe||[]).map(x=>`<tr><td>${esc(x.descrizione)}</td><td class="r">${esc(String(num(x.qta)).replace(".",","))}</td><td class="r">${eur(num(x.prezzo))}</td><td class="r">${eur(r2(num(x.qta)*num(x.prezzo)))}</td></tr>`).join("")}
+  ${righeDocHtml(p)}
   ${num(p.aggiustamento)||p.iva?`<tr><td colspan="3" class="r">Subtotale</td><td class="r">${eur(calcPrev(p.righe||[]).subtotale)}</td></tr>`:""}
   ${num(p.aggiustamento)?`<tr><td colspan="3" class="r">${num(p.aggiustamento)<0?"Sconto":"Supplemento"}${p.aggNota?" – "+esc(p.aggNota):""}</td><td class="r">${num(p.aggiustamento)<0?"−":"+"} ${eur(Math.abs(num(p.aggiustamento)))}</td></tr>`:""}
   ${p.iva?`<tr><td colspan="3" class="r">Imponibile</td><td class="r">${eur(p.imponibile)}</td></tr><tr><td colspan="3" class="r">IVA 22%</td><td class="r">${eur(p.iva)}</td></tr>`:""}
@@ -1368,8 +1408,10 @@ function viewPrev(p){
 }
 function prevText(p){
   const c = cliente(p.clienteId)||{};
-  return [`PREVENTIVO N. ${p.numero}/${p.anno} del ${fmtD(p.data)}`, `Da: ${S.cfg.nome||""}${S.cfg.piva&&prevMet(p)!=="contanti"?" – P.IVA "+S.cfg.piva:""}`, `A: ${c.nome||""}`, p.tipoLavoro?`Tipo di lavoro: ${p.tipoLavoro}`:"", p.oggetto?`Oggetto: ${p.oggetto}`:"", p.targa?`Veicolo: ${p.modello||""} targa ${p.targa}`:"", "",
-    ...(p.righe||[]).map(x=>`- ${x.descrizione}: ${String(num(x.qta)).replace(".",",")} x ${eur(num(x.prezzo))} = ${eur(r2(num(x.qta)*num(x.prezzo)))}`), "",
+  return [`PREVENTIVO N. ${p.numero}/${p.anno} del ${fmtD(p.data)}`, `Da: ${S.cfg.nome||""}${S.cfg.piva&&prevMet(p)!=="contanti"?" – P.IVA "+S.cfg.piva:""}`, `A: ${c.nome||""}`, p.tipoLavoro?`Tipo di lavoro: ${p.tipoLavoro}`:"", p.oggetto?`Oggetto: ${p.oggetto}`:"", (p.veicoli||[]).length>1?`Veicoli: ${p.veicoli.length}`:(p.targa?`Veicolo: ${p.modello||""} targa ${p.targa}`:""), "",
+    ...(() => { const riga = x=>`- ${x.descrizione}: ${String(num(x.qta)).replace(".",",")} x ${eur(num(x.prezzo))} = ${eur(r2(num(x.qta)*num(x.prezzo)))}`, g = gruppiVeicoli(p);
+      if (!g) return (p.righe||[]).map(riga);
+      return g.flatMap(x=>["", x.v ? `VEICOLO ${x.i+1}: ${[x.v.modello, x.v.targa].filter(Boolean).join(" ")}` : "ALTRE VOCI", ...x.righe.map(riga), `  Subtotale: ${eur(r2(x.righe.reduce((a,r)=>a+num(r.qta)*num(r.prezzo),0)))}`]); })(), "",
     ...((p.oreDettaglio||[]).length ? ["Dettaglio ore:", ...p.oreDettaglio.map(x=>`  ${fmtD(x.data)}: ${String(num(x.ore)).replace(".",",")} h${x.descrizione?" – "+x.descrizione:""}`), ""] : []),
     num(p.aggiustamento)?`${num(p.aggiustamento)<0?"Sconto":"Supplemento"}${p.aggNota?" ("+p.aggNota+")":""}: ${num(p.aggiustamento)<0?"−":"+"} ${eur(Math.abs(num(p.aggiustamento)))}`:"",
     p.iva?`Imponibile ${eur(p.imponibile)} + IVA ${eur(p.iva)}`:"", `TOTALE ${eur(num(p.totale))}`, prevMet(p)==="contanti"?"Pagamento in contanti":`Pagamento con bonifico${S.cfg.iban?" – IBAN "+S.cfg.iban:""}`, p.note||""].filter((l,i,a)=>l!==""||a[i-1]!=="").join("\n");
@@ -1473,13 +1515,18 @@ const ACT = {
   newPrev: () => formPrev(),
   viewPrev: d => viewPrev(S.preventivi.find(x=>x.id===d.id)),
   editPrev: () => formPrev(viewPrev.cur),
-  addRiga: () => { formPrev.cur.righe.push({descrizione:"",qta:1,prezzo:""}); drawRighe(); const ins = $("#righe").querySelectorAll('[data-f="descrizione"]'); ins[ins.length-1]?.focus(); },
+  vSel: d => selVeicolo(d.k),
+  vAdd: () => { const c = formPrev.cur, id = "v" + Date.now().toString(36); c.veicoli.push({id, targa:"", modello:""}); selVeicolo(id); document.getElementById("pTarga").focus(); },
+  vDel: () => { const c = formPrev.cur; if (!c._vDel){ c._vDel = true; drawVBar(); return; }
+    const id = c._v; c.veicoli = c.veicoli.filter(v=>v.id!==id); c.righe = c.righe.filter(r=>r.veicoloId!==id); selVeicolo(c.veicoli[0].id); drawTot(); },
+  addRiga: () => { formPrev.cur.righe.push({veicoloId:formPrev.cur._v, descrizione:"",qta:1,prezzo:""}); drawRighe(); const ins = $("#righe").querySelectorAll('[data-f="descrizione"]'); ins[ins.length-1]?.focus(); },
   delRiga: d => { formPrev.cur.righe.splice(Number(d.k),1); drawRighe(); },
   savePrev: async () => { const p = formPrev.cur; const data = val("pData"); const anno = p.anno || Number(data.slice(0,4)) || new Date().getFullYear();
-    const righeOut = righeCorrenti().filter(x=>x.descrizione||num(x.prezzo)).map(x=>({...(x.listinoId?{listinoId:x.listinoId}:{}), ...(x.modo?{modo:x.modo}:{}), ...(x.oraria?{oraria:true}:{}), descrizione:String(x.descrizione||""), qta:num(x.qta), prezzo:r2(num(x.prezzo))}));
+    const righeOut = righeCorrenti().filter(x=>x.descrizione||num(x.prezzo)).map(x=>({...(x.listinoId?{listinoId:x.listinoId}:{}), ...(x.veicoloId && !isOrario() && p.veicoli.length>1?{veicoloId:x.veicoloId}:{}), ...(x.modo?{modo:x.modo}:{}), ...(x.oraria?{oraria:true}:{}), descrizione:String(x.descrizione||""), qta:num(x.qta), prezzo:r2(num(x.prezzo))}));
     const adj = curAdj(), incassato = document.getElementById("pInc").checked;
     let stato = val("pStato"); if (incassato && (stato==="bozza" || stato==="inviato")) stato = "accettato";
-    const o = {...(p.esempio?{esempio:true}:{}), foto:(p.foto||[]).map(f=>({id:f.id})), numero:p.numero||nextPrevNum(anno), anno, data, clienteId:val("pCli"), stato, targa:isOrario()?"":normPlate(val("pTarga")), modello:isOrario()?"":val("pMod"), oggetto:val("pOgg"), note:val("pNote"),
+    const o = {...(p.esempio?{esempio:true}:{}), foto:(p.foto||[]).map(f=>({id:f.id})), numero:p.numero||nextPrevNum(anno), anno, data, clienteId:val("pCli"), stato, ...(() => { const vv = isOrario() ? [] : p.veicoli.map(v=>({id:v.id, targa:normPlate(v.targa), modello:String(v.modello||"").trim()}));
+        return {veicoli: vv.length>1 ? vv : [], targa: vv[0]?.targa||"", modello: vv[0]?.modello||""}; })(), oggetto:val("pOgg"), note:val("pNote"),
       tipoLavoro: val("pTipo"),
       oreDettaglio: isOrario() ? oreSel().map(x=>({data:x.data, ore:num(x.ore), descrizione:x.descrizione||"", targa:x.targa||""})).sort((a,b)=>a.data.localeCompare(b.data)) : [],
       righe:righeOut, aggiustamento:adj, aggNota:val("pAdjNota"), metodo:p.metodo||"bonifico", incassato, dataIncasso:incassato ? (val("pDInc")||today()) : null, ...calcPrev(righeOut, adj)};
@@ -1551,11 +1598,12 @@ document.addEventListener("change", e => {
 document.addEventListener("input", e => {
   const ds = e.target.dataset || {};
   if (ds.r!==undefined && formPrev.cur){ formPrev.cur.righe[Number(ds.r)][ds.f] = e.target.value; drawTot(); return; }
-  if (ds.ld && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===ds.ld); if (r){ r.det = e.target.value.trim(); r.descrizione = "Sostituzione" + (r.det ? ": " + r.det : ""); } return; }
-  if ((ds.lq || ds.lp) && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===(ds.lq||ds.lp)); if (r){ r[ds.lq?"qta":"prezzo"] = e.target.value; drawTot(); } return; }
+  if (ds.ld && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===ds.ld && x.veicoloId===formPrev.cur._v); if (r){ r.det = e.target.value.trim(); r.descrizione = "Sostituzione" + (r.det ? ": " + r.det : ""); } return; }
+  if ((ds.lq || ds.lp) && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===(ds.lq||ds.lp) && x.veicoloId===formPrev.cur._v); if (r){ r[ds.lq?"qta":"prezzo"] = e.target.value; drawTot(); } return; }
   if (e.target.id==="q"){ UI.q = e.target.value; $("#qRes").innerHTML = risultatiHtml(UI.q); return; }
   if (e.target.id==="pq"){ UI.prevQ = e.target.value; $("#prevList").innerHTML = prevListHtml((UI._prevBase||[]).filter(p=>cerca(p, UI.prevQ))); return; }
   if (e.target.id==="pAdj" && formPrev.cur){ drawTot(); return; }
+  if ((e.target.id==="pTarga" || e.target.id==="pMod") && formPrev.cur && formPrev.cur.veicoli){ const v = formPrev.cur.veicoli.find(x=>x.id===formPrev.cur._v); if (v){ v[e.target.id==="pTarga"?"targa":"modello"] = e.target.value; drawVBar(); } return; }
   if ((e.target.id==="oOre" || e.target.id==="oPaga") && formOre.cur){ oCalc(); return; }
   if ((e.target.id==="pOre" || e.target.id==="pPaga") && formPrev.cur){ if (e.target.id==="pPaga") formPrev.cur._pagaTouched = true; drawTot(); return; }
   if (ds.le && UI.lst){ const [si,vi,f] = ds.le.split(":"); const v = UI.lst[Number(si)].voci[Number(vi)]; v[f] = f==="nome" ? e.target.value : e.target.value; }
@@ -1563,7 +1611,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const ds = e.target.dataset || {};
   if (ds.lchk && formPrev.cur) toggleVoce(ds.lchk, e.target.checked);
-  if (ds.lm && formPrev.cur){ const v = voceById(ds.lm), r = formPrev.cur.righe.find(x=>x.listinoId===ds.lm);
+  if (ds.lm && formPrev.cur){ const v = voceById(ds.lm), r = formPrev.cur.righe.find(x=>x.listinoId===ds.lm && x.veicoloId===formPrev.cur._v);
     const f = (MODI_SR.find(m=>m[0]===e.target.value)||MODI_SR[0])[2], pz = document.querySelector(`[data-lp="${CSS.escape(ds.lm)}"]`);
     const prezzo = r2(num(v && v.min) * f); if (pz) pz.value = String(prezzo);
     if (r && v){ r.modo = e.target.value; r.prezzo = prezzo; r.descrizione = descVoce(v, r.modo); drawTot(); } }
