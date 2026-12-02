@@ -903,7 +903,8 @@ function vCalendario(){
     if (e){
       const pills = [];
       if (e.app.length) pills.push(`<span class="ev ev-app" title="${e.app.length} appuntamenti">${e.app.length>1?e.app.length+" app.":esc(e.app[0].ora||"app.")}</span>`);
-      if (e.prev.length) pills.push(`<span class="ev ev-prev" title="${e.prev.length} preventivi · ${eur(sum(e.prev.map(p=>({importo:p.totale}))))}">${e.prev.length>1?e.prev.length+" prev.":"Prev."}</span>`);
+      const prevSoli = e.prev.filter(p=>!incPrev(p));
+      if (prevSoli.length) pills.push(`<span class="ev ev-prev" title="${prevSoli.length} preventivi · ${eur(sum(prevSoli.map(p=>({importo:p.totale}))))}">${prevSoli.length>1?prevSoli.length+" prev.":"Prev."}</span>`);
       if (e.ore.length) pills.push(`<span class="ev ev-ore" title="Ore lavorate">${esc(fmtOre(e.ore.reduce((a,o)=>a+num(o.ore),0)).replace(" ",""))}</span>`);
       evs = pills.join("");
       const dm = iso => iso ? `${Number(iso.slice(8,10))}/${Number(iso.slice(5,7))}` : "";
@@ -922,7 +923,8 @@ function vCalendario(){
   let det = "";
   if (sel){
     const e = ev[sel] || {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[]};
-    const items = [...e.app.map(rowApp), ...e.prev.map(rowPrev), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
+    const giaNelPrev = i => i.preventivoId && e.prev.some(p=>p.id===i.preventivoId);
+    const items = [...e.app.map(rowApp), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
     det = `<div class="panel" id="calDet"><h2>${esc(dayLabel(sel))} · ${fmtD(sel)}</h2>
       ${items.length ? `<div class="list">${items.join("")}</div>` : emptyBox("Niente in questo giorno","Aggiungi un movimento qui sotto.")}
       <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
@@ -1024,7 +1026,13 @@ function vPreventivi(){
   <div class="panel" id="prevList">${prevListHtml(list)}</div>`;
 }
 function prevListHtml(list){
-  return list.length ? `<div class="list">${list.map(rowPrev).join("")}</div>` : (UI.prevQ ? emptyBox("Nessun preventivo trovato",`Nessuna targa o modello contiene “${esc(UI.prevQ)}”.`) : emptyBox("Nessun preventivo","Tocca “Preventivo”, spunta le voci del listino e ottieni subito il totale."));
+  return list.length ? `<div class="list">${list.map(rowPrevPay).join("")}</div>` : (UI.prevQ ? emptyBox("Nessun preventivo trovato",`Nessuna targa o modello contiene “${esc(UI.prevQ)}”.`) : emptyBox("Nessun preventivo","Tocca “Preventivo”, spunta le voci del listino e ottieni subito il totale."));
+}
+const incPrev = p => p && p.id ? S.incassi.find(i=>i.id==="prev-"+p.id) : null;
+function rowPrevPay(p){
+  const i = incPrev(p); if (!i) return rowPrev(p);
+  const paid = isPaid(i), cash = i.tipo==="contanti";
+  return `<div class="rowi">${rowPrev(p)}<button class="pay ${cash?"p-cash":"p-bon"}" data-act="togglePay" data-id="${esc(i.id)}" aria-pressed="${paid}" aria-label="${paid?"Incassato. Tocca per annullare":"Segna come incassato"}" title="${paid?"Incassato":"Tocca quando ti pagano"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`;
 }
 function rowPrev(p){const d=new Date(p.data+"T12:00:00");const st=PREV_ST[p.stato]||PREV_ST.bozza;return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div><div class="what"><div class="t">N. ${esc(p.numero)}/${esc(p.anno)} · ${esc(cliNome(p.clienteId))}</div><div class="s">${plate(p.targa)}${(p.veicoli||[]).length>1?`<span class="chip c-mute">${p.veicoli.length} veicoli</span>`:""}<span>${esc(p.oggetto||"")}</span></div><div class="s">${p.tipoLavoro?`<span class="chip c-mute">${esc(p.tipoLavoro)}</span>`:""}<span class="chip ${st[1]}">${st[0]}</span>${prevMet(p)==="contanti"?`<span class="chip c-cash">Contanti</span>`:`<span class="chip c-bon">Bonifico</span>`}${prevPaid(p)?`<span class="chip c-ok">Incassato</span>`:p.stato==="accettato"?`<span class="chip c-wait">Da incassare</span>`:""}</div></div><div class="amt"><span class="num">${eur(num(p.totale))}</span></div></button>`}
 
