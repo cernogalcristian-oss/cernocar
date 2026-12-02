@@ -698,6 +698,27 @@ function casellaTasse(){
   return `<div class="tile t-bon"><div class="lab">Tasse · ${tassePerc()}% dei bonifici</div><div class="val num">${eur(q)}</div><div class="note">${tassePerc()}% di ${eur(t.fat)} incassati con bonifico · ${periodLabel()}</div></div>`;
 }
 
+/* --- chi mi deve ancora pagare --- */
+function daIncassareHtml(){
+  const per = {};
+  for (const i of S.incassi) if (!isPaid(i)) (per[i.clienteId] ||= []).push(i);
+  const righe = Object.entries(per).map(([cid, arr]) => {
+    arr.sort((a,b)=>(a.data||"").localeCompare(b.data||""));
+    return {cid, arr, tot:r2(arr.reduce((a,i)=>a+num(i.importo),0)), scad:arr.filter(scaduta).length,
+            cash:r2(arr.filter(i=>i.tipo==="contanti").reduce((a,i)=>a+num(i.importo),0))};
+  }).sort((a,b)=>b.tot-a.tot);
+  const totale = r2(righe.reduce((a,r)=>a+r.tot,0)), nInc = righe.reduce((a,r)=>a+r.arr.length,0);
+  if (!righe.length) return `<div class="panel"><h2>Da incassare</h2>${emptyBox("Tutti ti hanno pagato","Non ci sono incassi in attesa.")}</div>`;
+  return `<div class="panel"><h2>Da incassare <span class="chip c-due" style="margin-left:auto">${righe.length} ${righe.length===1?"cliente":"clienti"}</span></h2>
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px"><span class="hint">${nInc} ${nInc===1?"pagamento":"pagamenti"} in attesa</span><b class="num" style="font-family:var(--f-display);font-size:30px">${eur(totale)}</b></div>
+    <div style="display:flex;flex-direction:column;gap:8px">${righe.map(r=>`<details class="box" style="padding:0">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;padding:12px">
+        <div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${esc(cliNome(r.cid))}</b><div class="hint">${r.arr.length} ${r.arr.length===1?"da incassare":"da incassare"} \u00b7 dal ${fmtD(r.arr[0].data)}${r.scad?` \u00b7 <b style="color:var(--bad)">${r.scad} ${r.scad===1?"scaduta":"scadute"}</b>`:""}${r.cash?` \u00b7 contanti ${eur(r.cash)}`:""}</div></div>
+        <b class="num" style="font-size:17px;white-space:nowrap">${eur(r.tot)}</b>
+      </summary>
+      <div class="list" style="padding:0 12px 8px">${r.arr.map(rowInc).join("")}</div></details>`).join("")}</div></div>`;
+}
+
 /* --- ore lavorate --- */
 const fmtOre = n => String(r2(num(n))).replace(".",",") + " h";
 const oreLibere = (cliId, fino, prevId) => S.ore.filter(o => o.clienteId===cliId && (!o.preventivoId || o.preventivoId===prevId) && (!fino || o.data<=fino)).sort((a,b)=>(a.data||"").localeCompare(b.data||""));
@@ -953,7 +974,7 @@ function vAgenda(){
   const groups = {}; for (const a of list) (groups[a.data] ||= []).push(a);
   const body = list.length ? Object.entries(groups).map(([d,arr])=>`<div><div class="hint" style="font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 2px">${esc(dayLabel(d))} · ${fmtD(d)}</div><div class="list">${arr.map(rowApp).join("")}</div></div>`).join("")
     : emptyBox(UI.agTab==="prossimi"?"Nessun appuntamento in programma":"Niente da mostrare", UI.agTab==="prossimi"?"Tocca “Appuntamento” per segnare il prossimo lavoro.":"");
-  return head("Agenda", `<button class="btn" data-act="newOre">${I.plus}Ore</button><button class="btn primary" data-act="newApp">${I.plus}Appuntamento</button>`) + oreDaFatturareHtml() + `
+  return head("Agenda", `<button class="btn" data-act="newOre">${I.plus}Ore</button><button class="btn primary" data-act="newApp">${I.plus}Appuntamento</button>`) + daIncassareHtml() + oreDaFatturareHtml() + `
   <div class="filters"><div class="seg">${[["prossimi","Prossimi"],["chiudere",`Da chiudere${nChiudere?` (${nChiudere})`:""}`],["passati","Passati"]].map(([k,l])=>`<button data-act="agTab" data-k="${k}" aria-pressed="${UI.agTab===k}">${l}</button>`).join("")}</div></div>
   ${UI.agTab==="chiudere"&&nChiudere?`<div class="banner info">Questi lavori sono passati ma non sono segnati come fatti. Aprili e tocca “Fatto e registra incasso”.</div>`:""}
   <div class="panel">${body}</div>`;
