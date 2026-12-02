@@ -909,7 +909,8 @@ function vCalendario(){
       if (e.bon.length) evs += `<span class="ev ev-bon" title="Bonifico ${eur(sum(e.bon))}">+${k0(sum(e.bon))}</span>`;
       if (e.out.length) evs += `<span class="ev ev-out" title="Uscite P.IVA ${eur(sum(e.out))}">−${k0(sum(e.out))}</span>`;
       if (e.pers.length) evs += `<span class="ev ev-pers" title="Personale ${eur(sum(e.pers))}">−${k0(sum(e.pers))}</span>`;
-      if (e.wait.length) evs += `<span class="ev ev-wait" title="Da incassare ${eur(sum(e.wait))}">${k0(sum(e.wait))}</span>`;
+      e.wait.slice(0,3).forEach(i => { evs += `<span class="ev ev-wait" title="Da incassare ${eur(num(i.importo))} \u00b7 ${esc(cliNome(i.clienteId))}">${k0(num(i.importo))}</span>`; });
+      if (e.wait.length > 3) evs += `<span class="ev ev-wait" title="Altri da incassare">+${e.wait.length-3}</span>`;
     }
     cells += `<button class="cday ${iso===tday?"today":""} ${iso===sel?"sel":""}" data-act="calDay" data-d="${iso}" aria-label="${d} ${MESI[M]}"><span class="n">${d}</span><span class="evs">${evs}</span></button>`;
   }
@@ -1359,11 +1360,23 @@ async function syncIncasso(pid, p){
   if (!want){ if (ex) await remove("incassi", iid); return; }
   const base = {...(ex?.tasseSpostate ? {tasseSpostate:true, tasseSpostateImporto:ex.tasseSpostateImporto} : {}), preventivoId:pid, clienteId:p.clienteId, importo:p.totale, targa:p.targa||"", descrizione:`Preventivo ${p.numero}/${p.anno}${p.oggetto?" – "+p.oggetto:""}`, note:ex?.note||"", ...(p.esempio?{esempio:true}:{})};
   const giorni = Number(cliente(p.clienteId)?.giorni)||30;
-  const o = p.metodo==="contanti" ? {...base, tipo:"contanti", data:ex?.data || p.dataIncasso || today(), incassato:!!p.incassato, dataIncasso:p.incassato ? (p.dataIncasso||today()) : null}
-    : {...base, tipo:"fattura", data:ex?.tipo==="fattura"&&ex.data ? ex.data : today(), numero:ex?.numero||"", scadenza:ex?.scadenza || addDays(today(), giorni), incassato:!!p.incassato, dataIncasso:p.incassato ? (p.dataIncasso||today()) : null};
+  const dataLav = p.data || today();
+  const o = p.metodo==="contanti" ? {...base, tipo:"contanti", data:dataLav, incassato:!!p.incassato, dataIncasso:p.incassato ? (p.dataIncasso||today()) : null}
+    : {...base, tipo:"fattura", data:dataLav, numero:ex?.numero||"", scadenza:(ex?.scadenza && ex.data===dataLav) ? ex.scadenza : addDays(dataLav, giorni), incassato:!!p.incassato, dataIncasso:p.incassato ? (p.dataIncasso||today()) : null};
   await save("incassi", iid, o);
 }
 
+let dateRiparate = false;
+async function riparaDate(){
+  if (dateRiparate || !db) return; dateRiparate = true;
+  for (const i of S.incassi){
+    if (!i.preventivoId || isPaid(i)) continue;
+    const p = S.preventivi.find(x=>x.id===i.preventivoId);
+    if (!p || !p.data || i.data===p.data) continue;
+    const giorni = Number(cliente(p.clienteId)?.giorni)||30;
+    try { await db.collection("incassi").doc(i.id).update(i.tipo==="contanti" ? {data:p.data} : {data:p.data, scadenza:addDays(p.data, giorni)}); } catch(e){}
+  }
+}
 const rigaDoc = x => `<tr><td>${esc(x.descrizione)}</td><td class="r">${esc(String(num(x.qta)).replace(".",","))}</td><td class="r">${eur(num(x.prezzo))}</td><td class="r">${eur(r2(num(x.qta)*num(x.prezzo)))}</td></tr>`;
 function gruppiVeicoli(p){
   const vv = Array.isArray(p.veicoli) ? p.veicoli : [], righe = p.righe || [];
@@ -1658,7 +1671,7 @@ render();
   c.use("assets").then(a => { assets = a; }).catch(()=>{});
   const cols = ["clienti","ore","appuntamenti","incassi","spese","preventivi"];
   const slow = setTimeout(() => { if (S.status==="loading"){ S.status = "slow"; render(); } }, 10000);
-  const done = () => { if (cols.every(k=>S.loaded[k]) && S.status!=="error"){ clearTimeout(slow); S.status = "ok"; } };
+  const done = () => { if (cols.every(k=>S.loaded[k]) && S.status!=="error"){ clearTimeout(slow); S.status = "ok"; setTimeout(riparaDate, 500); } };
   let pending = false; const schedule = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; render(); }); };
   for (const k of cols){
     db.collection(k).onSnapshot(snap => { S[k] = snap.docs.map(d => ({id:d.id, ...d.data()})); if (!snap.metadata.fromCache) S.loaded[k] = true; done(); schedule(); },
