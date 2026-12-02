@@ -1182,7 +1182,9 @@ function rowRimonto(p){
   <div class="s">${plate(p.targa)}<span class="chip c-fat">Smontata il ${fmtD(p.data)}</span></div></div>
   <div class="amt"><span class="num">${eur(num(p.totale))}</span></div></button>`;
 }
-const daRimontare = p => (p.righe||[]).some(r=>r.modo==="smonto");
+const haSmonto = p => (p.righe||[]).some(r=>r.modo==="smonto");
+// "non lo rimonto io": resta solo smontaggio, senza promemoria
+const daRimontare = p => haSmonto(p) && !p.soloSmontaggio;
 function rowPrevPay(p){
   const i = incPrev(p); if (!i) return rowPrev(p);
   const paid = isPaid(i), cash = i.tipo==="contanti", vv = versato(i);
@@ -1604,7 +1606,7 @@ function viewPrev(p){
   viewPrev.cur = p;
   const foto = Array.isArray(p.foto) ? p.foto : [];
   openSheet(`Preventivo ${p.numero}/${p.anno}`, `<div class="paper">${prevDoc(p, null, true)}</div>${foto.length?"":`<div class="hint">Per mettere la foto della macchina riparata tocca “Modifica” e poi “Aggiungi foto”.</div>`}`,
-    `<button class="btn" data-act="editPrev">Modifica</button><span class="grow"></span>${daRimontare(p)?`<button class="btn primary" data-act="rimonta">Ho rimontato</button>`:""}${p.stato==="accettato"?`<button class="btn" data-act="prevToApp">Crea appuntamento</button>`:""}<button class="btn" data-act="copyPrev">Copia testo</button>${downloads?`<button class="btn primary" data-act="dlPrev">Salva PDF</button>`:""}`);
+    `<button class="btn" data-act="editPrev">Modifica</button><span class="grow"></span>${daRimontare(p)?`<button class="btn" data-act="noRimonto">Non lo rimonto io</button><button class="btn primary" data-act="rimonta">Ho rimontato</button>`:""}${haSmonto(p) && p.soloSmontaggio?`<button class="btn" data-act="siRimonto">Rimetti da rimontare</button>`:""}${p.stato==="accettato"?`<button class="btn" data-act="prevToApp">Crea appuntamento</button>`:""}<button class="btn" data-act="copyPrev">Copia testo</button>${downloads?`<button class="btn primary" data-act="dlPrev">Salva PDF</button>`:""}`);
 }
 function prevText(p){
   const c = cliente(p.clienteId)||{};
@@ -1692,6 +1694,10 @@ const ACT = {
   delOre: async () => { if (await remove("ore", formOre.cur.id)){ closeSheet(); toast("Ore eliminate"); } },
   oreApply: () => applyOre(),
   rimonta: () => formRimonta(viewPrev.cur),
+  noRimonto: async () => { const p = viewPrev.cur; if (!p || !db) return;
+    try { await db.collection("preventivi").doc(p.id).update({soloSmontaggio:true}); toast(`Preventivo ${p.numero}/${p.anno}: solo smontaggio, non va rimontato`); viewPrev({...p, soloSmontaggio:true}); } catch(e){ toast("Non riuscito. Riprova."); } },
+  siRimonto: async () => { const p = viewPrev.cur; if (!p || !db) return;
+    try { await db.collection("preventivi").doc(p.id).update({soloSmontaggio:false}); toast("Di nuovo da rimontare"); viewPrev({...p, soloSmontaggio:false}); } catch(e){ toast("Non riuscito. Riprova."); } },
   rmSign: (d,t) => { formRimonta.sign = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); drawRim(); },
   rimontaSalva: async () => { const p = formRimonta.p; if (!p || !db) return;
     const righe = righeRim(), adj = adjRim();
@@ -1756,7 +1762,7 @@ const ACT = {
     const righeOut = righeCorrenti().filter(x=>x.descrizione||num(x.prezzo)).map(x=>({...(x.listinoId?{listinoId:x.listinoId}:{}), ...(x.veicoloId && !isOrario() && p.veicoli.length>1?{veicoloId:x.veicoloId}:{}), ...(x.modo?{modo:x.modo}:{}), ...(x.oraria?{oraria:true}:{}), descrizione:String(x.descrizione||""), qta:num(x.qta), prezzo:r2(num(x.prezzo))}));
     const adj = curAdj(), incassato = document.getElementById("pInc").checked;
     let stato = val("pStato"); if (incassato && (stato==="bozza" || stato==="inviato")) stato = "accettato";
-    const o = {...(p.esempio?{esempio:true}:{}), foto:(p.foto||[]).map(f=>({id:f.id})), numero:p.numero||nextPrevNum(anno), anno, data, clienteId:val("pCli"), stato, ...(() => { const vv = isOrario() ? [] : p.veicoli.map(v=>({id:v.id, targa:normPlate(v.targa), modello:String(v.modello||"").trim()}));
+    const o = {...(p.esempio?{esempio:true}:{}), ...(p.soloSmontaggio?{soloSmontaggio:true}:{}), ...(p.dataMontaggio?{dataMontaggio:p.dataMontaggio}:{}), foto:(p.foto||[]).map(f=>({id:f.id})), numero:p.numero||nextPrevNum(anno), anno, data, clienteId:val("pCli"), stato, ...(() => { const vv = isOrario() ? [] : p.veicoli.map(v=>({id:v.id, targa:normPlate(v.targa), modello:String(v.modello||"").trim()}));
         return {veicoli: vv.length>1 ? vv : [], targa: vv[0]?.targa||"", modello: vv[0]?.modello||""}; })(), oggetto:val("pOgg"), note:val("pNote"),
       tipoLavoro: val("pTipo"),
       oreDettaglio: isOrario() ? oreSel().map(x=>({data:x.data, ore:num(x.ore), descrizione:x.descrizione||"", targa:x.targa||""})).sort((a,b)=>a.data.localeCompare(b.data)) : [],
