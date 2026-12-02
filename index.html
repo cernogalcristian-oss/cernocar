@@ -249,6 +249,7 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .orebox{border:2px dashed var(--accent);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--accent-soft)}
 .orebox.on{border-style:solid}
 .orelist{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto}
+.ev-rim{background:var(--accent);color:var(--accent-ink)}
 .ev-prev{background:var(--surface);color:var(--accent);border:1.5px solid var(--accent)}
 .ev-more{background:transparent;color:var(--muted);font-weight:600}
 .cal{gap:5px}
@@ -1005,6 +1006,7 @@ function settimanaHtml(ws, ev, tday, sel){
       for (const p of e.prev){ const l = incPrev(p);
         const cls = l ? (isPaid(l) ? (l.tipo==="contanti"?"ev-cash":"ev-bon") : "ev-wait") : "ev-prev";
         r.push(riga(cls, `Prev. ${esc(p.numero)} \u00b7 ${esc(cliNome(p.clienteId))} \u00b7 ${eur(num(p.totale))}${l ? (isPaid(l) ? ` \u00b7 inc. ${dm(dataIncasso(l))}` : (versato(l) ? ` \u00b7 restano ${eur(residuo(l))}` : " \u00b7 da incassare")) : ""}`)); }
+      for (const p of e.rim) r.push(riga("ev-rim", `Rimontaggio \u00b7 Prev. ${esc(p.numero)} \u00b7 ${esc(cliNome(p.clienteId))}${p.targa?" \u00b7 "+esc(p.targa):""} \u00b7 smontata il ${dm(p.data)}`));
       for (const o of e.ore) r.push(riga("ev-ore", `${esc(fmtOre(o.ore))} \u00b7 ${esc(cliNome(o.clienteId))}${o.descrizione?" \u00b7 "+esc(o.descrizione):""}`));
       const giaNelPrev = i => i.preventivoId && e.prev.some(p=>p.id===i.preventivoId);
       for (const i of e.cash.filter(i=>!giaNelPrev(i))) r.push(riga("ev-cash", `+${eur(num(i.importo))} \u00b7 ${esc(cliNome(i.clienteId))} \u00b7 inc. ${dm(dataIncasso(i))}`));
@@ -1023,12 +1025,13 @@ function vCalendario(){
   const Y = UI.calY, M = UI.calM, mm = pad(M+1), pre = Y+"-"+mm;
   const sett = UI.calView==="settimana", ws = sett ? (UI.calWk || lunedi(today())) : null, we = sett ? addDays(ws, 6) : null;
   const inPer = d => sett ? (d>=ws && d<=we) : d.slice(0,7)===pre;
-  const ev = {}; const add = (d,k,x) => { if (!d || !inPer(d)) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[]})[k]).push(x); };
+  const ev = {}; const add = (d,k,x) => { if (!d || !inPer(d)) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[]})[k]).push(x); };
   const giornoLavoro = i => (i.preventivoId && S.preventivi.find(p=>p.id===i.preventivoId)?.data) || i.data || dataIncasso(i);
   for (const i of S.incassi){ if (isPaid(i)) add(giornoLavoro(i), i.tipo==="contanti"?"cash":"bon", i); else add(giornoLavoro(i), "wait", i); }
   for (const s of S.spese) add(s.data, isPers(s)?"pers":"out", s);
   for (const a of S.appuntamenti) if (a.stato!=="annullato") add(a.data, "app", a);
   for (const p of S.preventivi) add(p.data, "prev", p);
+  for (const p of S.preventivi) if (p.dataMontaggio && p.dataMontaggio!==p.data) add(p.dataMontaggio, "rim", p);
   for (const o of S.ore) add(o.data, "ore", o);
   const t = sett ? totaliRange(ws, we) : totali(Y, M+1);
   const first = new Date(Y, M, 1), lead = (first.getDay()+6)%7, days = new Date(Y, M+1, 0).getDate();
@@ -1045,6 +1048,7 @@ function vCalendario(){
       if (e.app.length) pills.push(`<span class="ev ev-app" title="${e.app.length} appuntamenti">${e.app.length>1?e.app.length+" app.":esc(e.app[0].ora||"app.")}</span>`);
       const prevSoli = e.prev.filter(p=>!incPrev(p));
       if (prevSoli.length) pills.push(`<span class="ev ev-prev" title="${prevSoli.length} preventivi · ${eur(sum(prevSoli.map(p=>({importo:p.totale}))))}">${prevSoli.length>1?prevSoli.length+" prev.":"Prev."}</span>`);
+      if (e.rim.length) pills.push(`<span class="ev ev-rim" title="Rimontaggio">${e.rim.length>1?e.rim.length+" rim.":"Rimont."}</span>`);
       if (e.ore.length) pills.push(`<span class="ev ev-ore" title="Ore lavorate">${esc(fmtOre(e.ore.reduce((a,o)=>a+num(o.ore),0)).replace(" ",""))}</span>`);
       evs = pills.join("");
       const dm = iso => iso ? `${Number(iso.slice(8,10))}/${Number(iso.slice(5,7))}` : "";
@@ -1062,9 +1066,9 @@ function vCalendario(){
   }
   let det = "";
   if (sel){
-    const e = ev[sel] || {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[]};
+    const e = ev[sel] || {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[]};
     const giaNelPrev = i => i.preventivoId && e.prev.some(p=>p.id===i.preventivoId);
-    const items = [...e.app.map(rowApp), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
+    const items = [...e.app.map(rowApp), ...e.rim.map(rowRimonto), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
     det = `<div class="panel" id="calDet"><h2>${esc(dayLabel(sel))} · ${fmtD(sel)}</h2>
       ${items.length ? `<div class="list">${items.join("")}</div>` : emptyBox("Niente in questo giorno","Aggiungi un movimento qui sotto.")}
       <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
@@ -1079,7 +1083,7 @@ function vCalendario(){
     <div class="tile t-pers"><div class="lab">Spese personali</div><div class="val num">${eur(t.pers)}</div></div>
   </div>
   ${sett ? `<div class="wlist">${settimanaHtml(ws, ev, tday, sel)}</div>` : `<div class="cal">${cells}</div>`}
-  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita partita IVA</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
+  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita partita IVA</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="background:var(--accent)"></span>Rimontaggio</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
   ${det || `<div class="hint">Tocca un giorno per vedere i movimenti e aggiungerne di nuovi.</div>`}`;
 }
 
@@ -1171,6 +1175,13 @@ function prevListHtml(list){
 }
 const incPrev = p => p && p.id ? S.incassi.find(i=>i.id==="prev-"+p.id) : null;
 const rowIncOPrev = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id===i.preventivoId); return p ? rowPrevPay(p) : rowInc(i); };
+function rowRimonto(p){
+  const d = new Date(p.dataMontaggio+"T12:00:00");
+  return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div>
+  <div class="what"><div class="t">Rimontaggio \u00b7 N. ${esc(p.numero)}/${esc(p.anno)} \u00b7 ${esc(cliNome(p.clienteId))}</div>
+  <div class="s">${plate(p.targa)}<span class="chip c-fat">Smontata il ${fmtD(p.data)}</span></div></div>
+  <div class="amt"><span class="num">${eur(num(p.totale))}</span></div></button>`;
+}
 const daRimontare = p => (p.righe||[]).some(r=>r.modo==="smonto");
 function rowPrevPay(p){
   const i = incPrev(p); if (!i) return rowPrev(p);
