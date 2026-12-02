@@ -283,6 +283,7 @@ main{min-width:0;padding-block:20px 40px;padding-left:max(24px,env(safe-area-ins
 .paybig small{color:var(--muted)}
 .payline input{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
 .ev-wait{background:var(--grey);color:var(--grey-ink)}
+.ev small{display:block;font-size:9.5px;font-weight:600;opacity:.9;line-height:1.15}
 .d-wait{background:var(--grey);border:1px solid var(--grey-b)}
 /* foto veicoli */
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
@@ -884,7 +885,7 @@ function vStatistiche(){
 function vCalendario(){
   const Y = UI.calY, M = UI.calM, mm = pad(M+1), pre = Y+"-"+mm;
   const ev = {}; const add = (d,k,x) => { if (!d || d.slice(0,7)!==pre) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[]})[k]).push(x); };
-  for (const i of S.incassi){ if (isPaid(i)) add(dataIncasso(i), i.tipo==="contanti"?"cash":"bon", i); else add(i.data, "wait", i); }
+  for (const i of S.incassi){ if (isPaid(i)) add(i.data || dataIncasso(i), i.tipo==="contanti"?"cash":"bon", i); else add(i.data, "wait", i); }
   for (const s of S.spese) add(s.data, isPers(s)?"pers":"out", s);
   for (const a of S.appuntamenti) if (a.stato!=="annullato") add(a.data, "app", a);
   for (const p of S.preventivi) add(p.data, "prev", p);
@@ -905,8 +906,12 @@ function vCalendario(){
       if (e.prev.length) pills.push(`<span class="ev ev-prev" title="${e.prev.length} preventivi · ${eur(sum(e.prev.map(p=>({importo:p.totale}))))}">${e.prev.length>1?e.prev.length+" prev.":"Prev."}</span>`);
       if (e.ore.length) pills.push(`<span class="ev ev-ore" title="Ore lavorate">${esc(fmtOre(e.ore.reduce((a,o)=>a+num(o.ore),0)).replace(" ",""))}</span>`);
       evs = pills.join("");
-      if (e.cash.length) evs += `<span class="ev ev-cash" title="Contanti ${eur(sum(e.cash))}">+${k0(sum(e.cash))}</span>`;
-      if (e.bon.length) evs += `<span class="ev ev-bon" title="Bonifico ${eur(sum(e.bon))}">+${k0(sum(e.bon))}</span>`;
+      const dm = iso => iso ? `${Number(iso.slice(8,10))}/${Number(iso.slice(5,7))}` : "";
+      for (const [lista, cls, nome] of [[e.cash,"ev-cash","Contanti"],[e.bon,"ev-bon","Bonifico"]]){
+        lista.slice(0,3).forEach(i => { const di = dataIncasso(i);
+          evs += `<span class="ev ${cls}" title="${nome} ${eur(num(i.importo))} \u00b7 incassato il ${fmtD(di)}">+${k0(num(i.importo))}<small>inc. ${dm(di)}</small></span>`; });
+        if (lista.length > 3) evs += `<span class="ev ${cls}">+${lista.length-3}</span>`;
+      }
       if (e.out.length) evs += `<span class="ev ev-out" title="Uscite P.IVA ${eur(sum(e.out))}">−${k0(sum(e.out))}</span>`;
       if (e.pers.length) evs += `<span class="ev ev-pers" title="Personale ${eur(sum(e.pers))}">−${k0(sum(e.pers))}</span>`;
       e.wait.slice(0,3).forEach(i => { evs += `<span class="ev ev-wait" title="Da incassare ${eur(num(i.importo))} \u00b7 ${esc(cliNome(i.clienteId))}">${k0(num(i.importo))}</span>`; });
