@@ -1191,7 +1191,9 @@ function rowPrevPay(p){
 }
 function rowPrev(p){
   const d = new Date(p.data+"T12:00:00"), st = PREV_ST[p.stato]||PREV_ST.bozza, l = incPrev(p);
-  const info = [p.tipoLavoro, prevMet(p)==="contanti" ? "Contanti" : "Bonifico"].filter(Boolean).join(" \u00b7 ");
+  // al posto del tipo di lavoro: il veicolo (o i veicoli) su cui hai lavorato
+  const veicolo = (p.veicoli||[]).length>1 ? p.veicoli.map(v=>v.modello||v.targa).filter(Boolean).join(", ") : (p.modello||"");
+  const info = [veicolo, prevMet(p)==="contanti" ? "Contanti" : "Bonifico"].filter(Boolean).join(" \u00b7 ");
   // una sola etichetta, solo quando serve: lo stato se non e' accettato, oppure quanto resta se pagato in parte
   let chip = "";
   if (daRimontare(p)) chip = `<span class="chip c-due">Da rimontare</span>`;
