@@ -652,13 +652,9 @@ function vRiepilogo(){
     <div class="bars">${bars}</div>
     <div class="legend"><span><span class="dot d-fat"></span>Fattura · bonifico</span><span><span class="dot d-cash"></span>Contanti</span><span><span class="dot d-spesa"></span>Uscite partita IVA</span></div>
   </div>
-  <div class="grid2">
+  <div>
     <div class="panel"><h2>Anno ${Y}</h2>
       <dl class="kv"><dt>Incassato con fattura</dt><dd>${eur(ty.fat)}</dd><dt>Incassato in contanti</dt><dd>${eur(ty.cash)}</dd><dt>Totale entrate</dt><dd>${eur(ty.entrate)}</dd><dt>Uscite partita IVA</dt><dd>− ${eur(ty.spese)}</dd><dt><b>Netto lavoro</b></dt><dd style="font-size:17px">${eur(ty.netto)}</dd><dt>Spese personali</dt><dd>− ${eur(ty.pers)}</dd><dt><b>Rimane</b></dt><dd>${eur(r2(ty.netto-ty.pers))}</dd></dl>
-    </div>
-    <div class="panel"><h2>Preventivi e soglia</h2>
-      <dl class="kv"><dt>Preventivi in attesa di risposta</dt><dd>${prevAttesa.length} · ${eur(prevAttesa.reduce((a,p)=>a+num(p.totale),0))}</dd></dl>
-      ${S.cfg.regime==="forfettario" ? `<div style="margin-top:14px"><div class="hint" style="margin-bottom:6px">Fatturato incassato ${Y} rispetto al limite del forfettario (85.000 €): <b class="num">${pct.toFixed(1)}%</b></div><div class="progress"><div style="width:${pct}%"></div></div></div>`:""}
     </div>
   </div>`;
 }
