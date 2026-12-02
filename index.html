@@ -950,7 +950,8 @@ function vCalendario(){
   const sett = UI.calView==="settimana", ws = sett ? (UI.calWk || lunedi(today())) : null, we = sett ? addDays(ws, 6) : null;
   const inPer = d => sett ? (d>=ws && d<=we) : d.slice(0,7)===pre;
   const ev = {}; const add = (d,k,x) => { if (!d || !inPer(d)) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[]})[k]).push(x); };
-  for (const i of S.incassi){ if (isPaid(i)) add(i.data || dataIncasso(i), i.tipo==="contanti"?"cash":"bon", i); else add(i.data, "wait", i); }
+  const giornoLavoro = i => (i.preventivoId && S.preventivi.find(p=>p.id===i.preventivoId)?.data) || i.data || dataIncasso(i);
+  for (const i of S.incassi){ if (isPaid(i)) add(giornoLavoro(i), i.tipo==="contanti"?"cash":"bon", i); else add(giornoLavoro(i), "wait", i); }
   for (const s of S.spese) add(s.data, isPers(s)?"pers":"out", s);
   for (const a of S.appuntamenti) if (a.stato!=="annullato") add(a.data, "app", a);
   for (const p of S.preventivi) add(p.data, "prev", p);
@@ -1449,11 +1450,12 @@ let dateRiparate = false;
 async function riparaDate(){
   if (dateRiparate || !db) return; dateRiparate = true;
   for (const i of S.incassi){
-    if (!i.preventivoId || isPaid(i)) continue;
+    if (!i.preventivoId) continue;
     const p = S.preventivi.find(x=>x.id===i.preventivoId);
     if (!p || !p.data || i.data===p.data) continue;
     const giorni = Number(cliente(p.clienteId)?.giorni)||30;
-    try { await db.collection("incassi").doc(i.id).update(i.tipo==="contanti" ? {data:p.data} : {data:p.data, scadenza:addDays(p.data, giorni)}); } catch(e){}
+    const upd = isPaid(i) ? {data:p.data, dataIncasso:dataIncasso(i)} : (i.tipo==="contanti" ? {data:p.data} : {data:p.data, scadenza:addDays(p.data, giorni)});
+    try { await db.collection("incassi").doc(i.id).update(upd); } catch(e){}
   }
 }
 const rigaDoc = x => `<tr><td>${esc(x.descrizione)}</td><td class="r">${esc(String(num(x.qta)).replace(".",","))}</td><td class="r">${eur(num(x.prezzo))}</td><td class="r">${eur(r2(num(x.qta)*num(x.prezzo)))}</td></tr>`;
