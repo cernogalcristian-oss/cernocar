@@ -760,6 +760,27 @@ function drawPiano(){
     ${avanzo ? `<div class="banner">Hai scritto ${eur(avanzo)} in pi\u00f9 di quello che ti deve: quella parte non viene registrata.</div>` : ""}</div>`;
 }
 
+/* --- smontato ieri, rimontato oggi: completa lo stesso preventivo --- */
+const F_SMONTO = (MODI_SR.find(m=>m[0]==="smonto")||[0,0,.5])[2];
+function righeRimontate(p){
+  return (p.righe||[]).map(r => {
+    if (r.modo!=="smonto") return r;
+    const v = r.listinoId ? voceById(r.listinoId) : null;
+    const prezzo = r2(num(r.prezzo) / F_SMONTO);
+    const descrizione = v && v.libero ? descLibero(r.det, "entrambi") : v ? descVoce(v, "entrambi") : String(r.descrizione||"").replace(/\s*\u2013\s*solo smontaggio/, "");
+    return {...r, modo:"entrambi", prezzo, descrizione};
+  });
+}
+function formRimonta(p){
+  formRimonta.p = p;
+  const nuove = righeRimontate(p), t = calcPrev(nuove, num(p.aggiustamento));
+  const n = (p.righe||[]).filter(r=>r.modo==="smonto").length;
+  openSheet(`Rimontaggio \u00b7 preventivo ${p.numero}/${p.anno}`, `<p class="hint" style="margin:0">Le ${n} ${n===1?"voce":"voci"} \u201csolo smontaggio\u201d diventano \u201csmontaggio e montaggio\u201d con il prezzo pieno.</p>
+    <div class="form">${fld("rmData","Quando hai rimontato",today(),"date")}</div>
+    <div class="box"><div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px"><span class="hint">Totale adesso</span><b class="num" style="text-align:right">${eur(num(p.totale))}</b><span class="hint">Totale dopo il rimontaggio</span><b class="num" style="text-align:right;font-size:18px">${eur(t.totale)}</b></div></div>`,
+    `<span class="grow"></span><button class="btn" data-act="backPrev">Annulla</button><button class="btn primary" data-act="rimontaSalva">Completa il preventivo</button>`);
+}
+
 /* --- ore lavorate --- */
 const fmtOre = n => String(r2(num(n))).replace(".",",") + " h";
 const oreLibere = (cliId, fino, prevId) => S.ore.filter(o => o.clienteId===cliId && (!o.preventivoId || o.preventivoId===prevId) && (!fino || o.data<=fino)).sort((a,b)=>(a.data||"").localeCompare(b.data||""));
@@ -1134,6 +1155,7 @@ function prevListHtml(list){
 }
 const incPrev = p => p && p.id ? S.incassi.find(i=>i.id==="prev-"+p.id) : null;
 const rowIncOPrev = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id===i.preventivoId); return p ? rowPrevPay(p) : rowInc(i); };
+const daRimontare = p => (p.righe||[]).some(r=>r.modo==="smonto");
 function rowPrevPay(p){
   const i = incPrev(p); if (!i) return rowPrev(p);
   const paid = isPaid(i), cash = i.tipo==="contanti", vv = versato(i);
@@ -1145,9 +1167,10 @@ function rowPrev(p){
   const info = [p.tipoLavoro, prevMet(p)==="contanti" ? "Contanti" : "Bonifico"].filter(Boolean).join(" \u00b7 ");
   // una sola etichetta, solo quando serve: lo stato se non e' accettato, oppure quanto resta se pagato in parte
   let chip = "";
-  if (p.stato!=="accettato") chip = `<span class="chip ${st[1]}">${st[0]}</span>`;
-  else if (l && !isPaid(l) && versato(l)) chip = `<span class="chip c-wait">Restano ${eur(residuo(l))}</span>`;
-  else if (!l) chip = prevPaid(p) ? `<span class="chip c-ok">Incassato</span>` : `<span class="chip ${st[1]}">${st[0]}</span>`;
+  if (daRimontare(p)) chip = `<span class="chip c-due">Da rimontare</span>`;
+  if (p.stato!=="accettato") chip += `<span class="chip ${st[1]}">${st[0]}</span>`;
+  else if (l && !isPaid(l) && versato(l)) chip += `<span class="chip c-wait">Restano ${eur(residuo(l))}</span>`;
+  else if (!l) chip += prevPaid(p) ? `<span class="chip c-ok">Incassato</span>` : `<span class="chip ${st[1]}">${st[0]}</span>`;
   return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div>
   <div class="what"><div class="t">N. ${esc(p.numero)}/${esc(p.anno)} \u00b7 ${esc(cliNome(p.clienteId))}</div>
   <div class="s">${plate(p.targa)}${(p.veicoli||[]).length>1?`<span>+${p.veicoli.length-1} ${p.veicoli.length===2?"veicolo":"veicoli"}</span>`:""}${chip}</div>
@@ -1531,7 +1554,7 @@ function prevDoc(p, src, zoom){
   const foto = Array.isArray(p.foto) ? p.foto : [];
   const c = cliente(p.clienteId) || {}, cfg = S.cfg, cash = prevMet(p)==="contanti";   // contanti: nessun dato fiscale
   const scad = addDays(p.data, Number(cfg.validita)||30);
-  return `<div class="ph"><div><img class="plogo" src="${LOGO}" alt="Cernocar"><h3>Preventivo n. ${esc(p.numero)}/${esc(p.anno)}</h3><div class="muted">Data ${fmtD(p.data)} · valido fino al ${fmtD(scad)}</div></div>
+  return `<div class="ph"><div><img class="plogo" src="${LOGO}" alt="Cernocar"><h3>Preventivo n. ${esc(p.numero)}/${esc(p.anno)}</h3><div class="muted">Data ${fmtD(p.data)} · valido fino al ${fmtD(scad)}</div>${p.dataMontaggio?`<div class="muted">Smontaggio ${fmtD(p.data)} · Montaggio ${fmtD(p.dataMontaggio)}</div>`:""}</div>
   <div style="text-align:right"><b>${esc(cfg.nome||"Il tuo nome / ditta")}</b><div class="muted">${esc(cfg.indirizzo)} ${esc(cfg.citta)}<br>${!cash&&cfg.piva?"P.IVA "+esc(cfg.piva)+(cfg.telefono?" · ":""):""}${cfg.telefono?esc(cfg.telefono):""}</div></div></div>
   <div><div class="muted">Cliente</div><b>${esc(c.nome||"")}</b><div class="muted">${esc([c.indirizzo,c.citta].filter(Boolean).join(", "))}${!cash&&c.piva?" · P.IVA "+esc(c.piva):""}</div></div>
   ${p.tipoLavoro?`<div><b>Tipo di lavoro:</b> ${esc(p.tipoLavoro)}</div>`:""}
@@ -1552,7 +1575,7 @@ function viewPrev(p){
   viewPrev.cur = p;
   const foto = Array.isArray(p.foto) ? p.foto : [];
   openSheet(`Preventivo ${p.numero}/${p.anno}`, `<div class="paper">${prevDoc(p, null, true)}</div>${foto.length?"":`<div class="hint">Per mettere la foto della macchina riparata tocca “Modifica” e poi “Aggiungi foto”.</div>`}`,
-    `<button class="btn" data-act="editPrev">Modifica</button><span class="grow"></span>${p.stato==="accettato"?`<button class="btn" data-act="prevToApp">Crea appuntamento</button>`:""}<button class="btn" data-act="copyPrev">Copia testo</button>${downloads?`<button class="btn primary" data-act="dlPrev">Salva PDF</button>`:""}`);
+    `<button class="btn" data-act="editPrev">Modifica</button><span class="grow"></span>${daRimontare(p)?`<button class="btn primary" data-act="rimonta">Ho rimontato</button>`:""}${p.stato==="accettato"?`<button class="btn" data-act="prevToApp">Crea appuntamento</button>`:""}<button class="btn" data-act="copyPrev">Copia testo</button>${downloads?`<button class="btn primary" data-act="dlPrev">Salva PDF</button>`:""}`);
 }
 function prevText(p){
   const c = cliente(p.clienteId)||{};
@@ -1639,6 +1662,15 @@ const ACT = {
     if (await save("ore", c.id, o)){ closeSheet(); toast(`${fmtOre(o.ore)} segnate per ${cliNome(o.clienteId)}`); } },
   delOre: async () => { if (await remove("ore", formOre.cur.id)){ closeSheet(); toast("Ore eliminate"); } },
   oreApply: () => applyOre(),
+  rimonta: () => formRimonta(viewPrev.cur),
+  rimontaSalva: async () => { const p = formRimonta.p; if (!p || !db) return;
+    const righe = righeRimontate(p);
+    const o = {...p, righe, dataMontaggio: val("rmData") || today(), ...calcPrev(righe, num(p.aggiustamento))};
+    delete o.id;
+    if (!(await save("preventivi", p.id, o))) return;
+    try { await syncIncasso(p.id, o); } catch(e){}
+    toast(`Preventivo ${p.numero}/${p.anno} completato \u00b7 ${eur(o.totale)}`);
+    viewPrev({...o, id:p.id}); },
   pagCli: d => formPagamento(d.id),
   pagSalva: async () => { const cid = formPagamento.cid, data = val("pgData") || today();
     const {piano} = pianoPagamento(cid, num(val("pgImp")));
