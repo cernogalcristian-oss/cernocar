@@ -1486,7 +1486,7 @@ function prevDoc(p, src, zoom){
   <div style="text-align:right"><b>${esc(cfg.nome||"Il tuo nome / ditta")}</b><div class="muted">${esc(cfg.indirizzo)} ${esc(cfg.citta)}<br>${!cash&&cfg.piva?"P.IVA "+esc(cfg.piva)+(cfg.telefono?" · ":""):""}${cfg.telefono?esc(cfg.telefono):""}</div></div></div>
   <div><div class="muted">Cliente</div><b>${esc(c.nome||"")}</b><div class="muted">${esc([c.indirizzo,c.citta].filter(Boolean).join(", "))}${!cash&&c.piva?" · P.IVA "+esc(c.piva):""}</div></div>
   ${p.tipoLavoro?`<div><b>Tipo di lavoro:</b> ${esc(p.tipoLavoro)}</div>`:""}
-  ${p.oggetto||p.targa||(p.veicoli||[]).length>1?`<div><b>Oggetto:</b> ${esc(p.oggetto||"")}${(p.veicoli||[]).length>1?`${p.oggetto?" · ":""}${p.veicoli.length} veicoli`:(p.targa?` · Veicolo ${esc(p.modello||"")} targa ${esc(p.targa)}`:"")}</div>`:""}
+  ${p.oggetto||p.targa||(p.veicoli||[]).length>1?`<div><b>Oggetto:</b> ${esc(p.oggetto||"")}${(p.veicoli||[]).length>1?`${p.oggetto?" · ":""}${p.veicoli.length} veicoli`:(p.targa?`${p.oggetto?" · ":""}Veicolo ${esc(p.modello||"")} targa ${esc(p.targa)}`:"")}</div>`:""}
   <div class="tablewrap"><table><thead><tr><th>Descrizione</th><th class="r">Ore/Q.tà</th><th class="r">Prezzo</th><th class="r">Importo</th></tr></thead><tbody>
   ${righeDocHtml(p)}
   ${num(p.aggiustamento)||p.iva?`<tr><td colspan="3" class="r">Subtotale</td><td class="r">${eur(calcPrev(p.righe||[]).subtotale)}</td></tr>`:""}
