@@ -772,14 +772,28 @@ function righeRimontate(p){
   });
 }
 function formRimonta(p){
-  formRimonta.p = p;
-  const nuove = righeRimontate(p), t = calcPrev(nuove, num(p.aggiustamento));
-  const n = (p.righe||[]).filter(r=>r.modo==="smonto").length;
-  openSheet(`Rimontaggio \u00b7 preventivo ${p.numero}/${p.anno}`, `<p class="hint" style="margin:0">Le ${n} ${n===1?"voce":"voci"} \u201csolo smontaggio\u201d diventano \u201csmontaggio e montaggio\u201d con il prezzo pieno.</p>
+  const nuove = righeRimontate(p), adj0 = num(p.aggiustamento);
+  formRimonta.p = p; formRimonta.sign = adj0 < 0 ? "-" : "+";
+  const idx = (p.righe||[]).map((r,k)=>r.modo==="smonto"?k:-1).filter(k=>k>=0);
+  openSheet(`Rimontaggio \u00b7 preventivo ${p.numero}/${p.anno}`, `<p class="hint" style="margin:0">Le voci \u201csolo smontaggio\u201d diventano \u201csmontaggio e montaggio\u201d. Il prezzo \u00e8 gi\u00e0 raddoppiato: puoi cambiarlo.</p>
     <div class="form">${fld("rmData","Quando hai rimontato",today(),"date")}</div>
-    <div class="box"><div class="kv" style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px"><span class="hint">Totale adesso</span><b class="num" style="text-align:right">${eur(num(p.totale))}</b><span class="hint">Totale dopo il rimontaggio</span><b class="num" style="text-align:right;font-size:18px">${eur(t.totale)}</b></div></div>`,
+    <div class="box"><h3>Prezzi dopo il rimontaggio</h3>
+      <div class="riga hint" style="grid-template-columns:minmax(0,1fr) 54px 96px;font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.05em"><span>Voce</span><span style="text-align:right">Q.t\u00e0</span><span style="text-align:right">Prezzo \u20ac</span></div>
+      ${idx.map(k=>`<div class="riga" style="grid-template-columns:minmax(0,1fr) 54px 96px;align-items:center"><span style="font-size:14px;overflow-wrap:anywhere">${esc(nuove[k].descrizione)}</span><span class="num" style="text-align:right">${esc(String(num(nuove[k].qta)).replace(".",","))}</span><input type="text" inputmode="decimal" aria-label="Prezzo ${esc(nuove[k].descrizione)}" data-rmp="${k}" value="${esc(String(nuove[k].prezzo).replace(".",","))}" style="text-align:right"></div>`).join("")}</div>
+    <div class="box"><h3>Sconto o aggiunta sul totale</h3>
+      <div class="filters"><div class="seg" role="group" aria-label="Tipo"><button type="button" data-act="rmSign" data-k="-" aria-pressed="${formRimonta.sign==="-"}">\u2212 Togli</button><button type="button" data-act="rmSign" data-k="+" aria-pressed="${formRimonta.sign==="+"}">+ Aggiungi</button></div>
+      <input id="rmAdj" type="text" inputmode="decimal" aria-label="Importo" placeholder="0,00 \u20ac" value="${adj0?esc(String(Math.abs(adj0)).replace(".",",")):""}" style="width:110px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px"></div></div>
+    <div class="box"><div style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px"><span class="hint">Totale adesso</span><b class="num" style="text-align:right">${eur(num(p.totale))}</b><span class="hint">Totale dopo il rimontaggio</span><b class="num" id="rmTot" style="text-align:right;font-size:20px"></b></div></div>`,
     `<span class="grow"></span><button class="btn" data-act="backPrev">Annulla</button><button class="btn primary" data-act="rimontaSalva">Completa il preventivo</button>`);
+  drawRim();
 }
+function righeRim(){
+  const p = formRimonta.p, nuove = righeRimontate(p);
+  document.querySelectorAll("[data-rmp]").forEach(el => { const k = Number(el.dataset.rmp); if (nuove[k]) nuove[k] = {...nuove[k], prezzo:r2(num(el.value))}; });
+  return nuove;
+}
+const adjRim = () => (formRimonta.sign==="-" ? -1 : 1) * r2(Math.abs(num(val("rmAdj"))));
+function drawRim(){ const el = $("#rmTot"); if (el) el.textContent = eur(calcPrev(righeRim(), adjRim()).totale); }
 
 /* --- ore lavorate --- */
 const fmtOre = n => String(r2(num(n))).replace(".",",") + " h";
@@ -1663,9 +1677,10 @@ const ACT = {
   delOre: async () => { if (await remove("ore", formOre.cur.id)){ closeSheet(); toast("Ore eliminate"); } },
   oreApply: () => applyOre(),
   rimonta: () => formRimonta(viewPrev.cur),
+  rmSign: (d,t) => { formRimonta.sign = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); drawRim(); },
   rimontaSalva: async () => { const p = formRimonta.p; if (!p || !db) return;
-    const righe = righeRimontate(p);
-    const o = {...p, righe, dataMontaggio: val("rmData") || today(), ...calcPrev(righe, num(p.aggiustamento))};
+    const righe = righeRim(), adj = adjRim();
+    const o = {...p, righe, aggiustamento:adj, dataMontaggio: val("rmData") || today(), ...calcPrev(righe, adj)};
     delete o.id;
     if (!(await save("preventivi", p.id, o))) return;
     try { await syncIncasso(p.id, o); } catch(e){}
@@ -1805,6 +1820,7 @@ document.addEventListener("input", e => {
   if (e.target.id==="pq"){ UI.prevQ = e.target.value; $("#prevList").innerHTML = prevListHtml((UI._prevBase||[]).filter(p=>cerca(p, UI.prevQ))); return; }
   if (e.target.id==="pAdj" && formPrev.cur){ drawTot(); return; }
   if (e.target.id==="pgImp"){ drawPiano(); return; }
+  if (e.target.id==="rmAdj" || (e.target.dataset && e.target.dataset.rmp!==undefined)){ drawRim(); return; }
   if ((e.target.id==="pTarga" || e.target.id==="pMod") && formPrev.cur && formPrev.cur.veicoli){ const v = formPrev.cur.veicoli.find(x=>x.id===formPrev.cur._v); if (v){ v[e.target.id==="pTarga"?"targa":"modello"] = e.target.value; drawVBar(); } return; }
   if ((e.target.id==="oOre" || e.target.id==="oPaga") && formOre.cur){ oCalc(); return; }
   if ((e.target.id==="pOre" || e.target.id==="pPaga") && formPrev.cur){ if (e.target.id==="pPaga") formPrev.cur._pagaTouched = true; drawTot(); return; }
