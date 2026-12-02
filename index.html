@@ -836,15 +836,26 @@ tfoot td{font-weight:bold;border-top:2px solid #222;border-bottom:0}
 ${perc?`<tr><td>Tasse da mettere da parte (${perc}% dei bonifici)</td><td class="r">${eur(tasse)}</td></tr>`:""}
 <tr><td>Ancora da incassare (oggi, in tutto)</td><td class="r">${eur(t.daIncassare)}</td></tr>
 </table>
+<h2>Lavori fatti</h2>
+${tab(["Data","Cliente","Macchina","Cosa ho fatto","Stato","Prezzo"], pv.map(p=>{ const l = incPrev(p); const st = l ? (isPaid(l) ? "Incassato il "+fmtD(dataIncasso(l)) : (versato(l) ? "Restano "+eur(residuo(l)) : "Da incassare")) : (PREV_ST[p.stato]||PREV_ST.bozza)[0];
+  const g = gruppiVeicoli(p);
+  const macchina = g ? g.filter(x=>x.v).map(x=>[x.v.modello, x.v.targa].filter(Boolean).join(" ")).join("<br>") : esc([p.modello,p.targa].filter(Boolean).join(" "));
+  const voci = (p.righe||[]).map(r=>esc(r.descrizione)+(num(r.qta)>1?" \u00d7"+String(num(r.qta)).replace(".",","):"")).join("<br>") || esc(p.oggetto||"");
+  const quando = p.dataMontaggio ? `${fmtD(p.data)}<br><span class="muted">rimontata ${fmtD(p.dataMontaggio)}</span>` : fmtD(p.data);
+  return tr([quando, esc(cliNome(p.clienteId))+`<br><span class="muted">n. ${esc(p.numero)}/${esc(p.anno)}</span>`, macchina, voci, st, eur(num(p.totale))]); }), `<td colspan="5">Totale lavori</td><td class="r">${eur(r2(pv.reduce((a,p)=>a+num(p.totale),0)))}</td>`)}
+<h2>Appuntamenti</h2>
+${tab(["Data","Ora","Cliente","Macchina","Lavoro","Importo"], S.appuntamenti.filter(a=>inP(a.data) && a.stato!=="annullato").sort((a,b)=>(a.data+(a.ora||"")).localeCompare(b.data+(b.ora||""))).map(a=>tr([fmtD(a.data), esc(a.ora||""), esc(cliNome(a.clienteId)), esc([a.modello,a.targa].filter(Boolean).join(" ")), esc(a.descrizione||"")+(a.stato==="fatto"?' <span class="muted">(fatto)</span>':""), a.importo?eur(num(a.importo)):""])))}
+<h2>Ore lavorate</h2>
+${(() => { const oo = S.ore.filter(o=>inP(o.data)).sort((a,b)=>a.data.localeCompare(b.data));
+  return tab(["Data","Cliente","Cosa ho fatto","Ore","Importo"], oo.map(o=>tr([fmtD(o.data), esc(cliNome(o.clienteId)), esc(o.descrizione||""), String(r2(num(o.ore))).replace(".",",")+" h", eur(r2(num(o.ore)*num(o.paga)))])),
+    `<td colspan="3">Totale</td><td>${String(r2(oo.reduce((a,o)=>a+num(o.ore),0))).replace(".",",")} h</td><td class="r">${eur(r2(oo.reduce((a,o)=>a+num(o.ore)*num(o.paga),0)))}</td>`); })()}
+<h2>Per cosa ho speso</h2>
+${(() => { const cat = {}; for (const x of sp){ const k = (isPers(x)?"Personale \u00b7 ":"Lavoro \u00b7 ")+(x.categoria||"Altro"); cat[k] = r2((cat[k]||0)+num(x.importo)); }
+  return tab(["Categoria","Totale"], Object.entries(cat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>tr([esc(k), eur(v)])), `<td>Totale spese</td><td class="r">${eur(r2(sp.reduce((a,x)=>a+num(x.importo),0)))}</td>`); })()}
+<h2>Spese (dettaglio)</h2>
+${tab(["Data","Tipo","Categoria","Descrizione","Importo"], sp.map(x=>tr([fmtD(x.data), isPers(x)?"Personale":"Partita IVA", esc(x.categoria||""), esc(x.descrizione||x.fornitore||""), eur(num(x.importo))])), `<td colspan="4">Totale</td><td class="r">${eur(r2(sp.reduce((a,x)=>a+num(x.importo),0)))}</td>`)}
 <h2>Incassi ricevuti</h2>
 ${tab(["Data","Cliente","Cosa","Tipo","Importo"], inc.map(x=>tr([fmtD(x.data), esc(x.cli), esc(x.cosa), x.tipo, eur(x.imp)])), `<td colspan="4">Totale</td><td class="r">${eur(r2(inc.reduce((a,x)=>a+x.imp,0)))}</td>`)}
-<h2>Spese</h2>
-${tab(["Data","Tipo","Categoria","Descrizione","Importo"], sp.map(x=>tr([fmtD(x.data), isPers(x)?"Personale":"Partita IVA", esc(x.categoria||""), esc(x.descrizione||x.fornitore||""), eur(num(x.importo))])), `<td colspan="4">Totale</td><td class="r">${eur(r2(sp.reduce((a,x)=>a+num(x.importo),0)))}</td>`)}
-<h2>Lavori (preventivi)</h2>
-${tab(["Data","N.","Cliente","Veicolo","Stato","Totale"], pv.map(p=>{ const l = incPrev(p); const st = l ? (isPaid(l) ? "Incassato il "+fmtD(dataIncasso(l)) : (versato(l) ? "Restano "+eur(residuo(l)) : "Da incassare")) : (PREV_ST[p.stato]||PREV_ST.bozza)[0];
-  return tr([fmtD(p.data), `${esc(p.numero)}/${esc(p.anno)}`, esc(cliNome(p.clienteId)), esc((p.veicoli||[]).length>1 ? p.veicoli.map(v=>v.modello||v.targa).join(", ") : [p.modello,p.targa].filter(Boolean).join(" ")), st, eur(num(p.totale))]); }), `<td colspan="5">Totale lavori</td><td class="r">${eur(r2(pv.reduce((a,p)=>a+num(p.totale),0)))}</td>`)}
-<h2>Ore lavorate</h2>
-${tab(["Cliente","Ore","Importo"], Object.entries(ore).map(([k,v])=>tr([esc(k), String(r2(v.h)).replace(".",",")+" h", eur(r2(v.e))])))}
 <h2>Chi ti deve ancora pagare</h2>
 ${tab(["Cliente","Da incassare"], Object.entries(deb).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>tr([esc(k), eur(v)])), `<td>Totale</td><td class="r">${eur(r2(Object.values(deb).reduce((a,v)=>a+v,0)))}</td>`)}
 </body></html>`;
@@ -1300,7 +1311,7 @@ function vImpostazioni(){
     <div class="filters">${window.GAS_INFO?`<a class="btn" href="${esc(GAS_INFO.sheetUrl)}" target="_blank" rel="noopener">Apri il Foglio dati</a><a class="btn" href="${esc(GAS_INFO.folderUrl)}" target="_blank" rel="noopener">Apri la cartella su Drive</a>`:""}</div>
     ${window.PWA?`<button class="btn" data-act="scollega" style="margin-top:10px">Cambia collegamento</button>`:""}
     <label class="check" style="margin-top:12px"><input type="checkbox" id="cCal" ${S.cfg.calendario!==false?"checked":""}> Copia gli appuntamenti su Google Calendar</label></div>
-  <div class="panel"><h2>Esporta per il commercialista</h2><p class="hint" style="margin:0 0 12px">Crea un Foglio Google nella cartella Cernocar, con i dati del periodo scelto qui sotto.</p>
+  <div class="panel"><h2>Esporta resoconto</h2><p class="hint" style="margin:0 0 12px">Scegli il periodo e tocca <b>Resoconto PDF</b>: lavori fatti, appuntamenti, ore, guadagni e spese in un unico documento. I fogli Incassi e Spese servono per il commercialista.</p>
     <div class="filters">${periodFilters()}<button class="btn primary" data-act="dlResoconto">Resoconto PDF</button><button class="btn" data-act="csvInc">Foglio incassi</button><button class="btn" data-act="csvSpese">Foglio spese</button></div>
   </div>
   ${nEs?`<div class="panel"><h2>Dati di esempio</h2><p class="hint" style="margin:0 0 12px">Ci sono ${nEs} voci di esempio (i clienti con “(esempio)” nel nome e i loro movimenti). Eliminale quando inizi a usare il gestionale sul serio.</p><div id="esBox"><button class="btn danger" data-act="askDelEs">Elimina dati di esempio</button></div></div>`:""}`;
