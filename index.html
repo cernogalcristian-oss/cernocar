@@ -518,12 +518,14 @@ const DEF_LISTINO_RAW = [
 const slug = s => String(s).toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);
 const DEF_LISTINO = DEF_LISTINO_RAW.map(s => ({id:s.id, nome:s.nome, tag:s.tag, voci:s.voci.map(([nome,min,max,cad,ast,libero]) => ({id:s.id+"-"+slug(nome), nome, min, max:max??min, cad:!!cad, ast:!!ast, libero:!!libero}))}));
 // smontaggio e rimontaggio: si può fare anche solo una delle due cose
-const MODI_SR = [["entrambi","Smontaggio e rimontaggio",1],["smonto","Solo smontaggio",.5],["monto","Solo rimontaggio",.5]];
-const isSR = secId => String(secId||"").startsWith("sr-");
+const MODI_SR = [["entrambi","Smontaggio e montaggio",1],["smonto","Solo smontaggio",.5],["monto","Solo montaggio",.5]];
+// la scelta smontaggio/montaggio vale in tutte le sezioni tranne Servizi
+const isSR = secId => !!secId && secId !== "servizi";
 const voceById = id => { for (const s of S.listino) for (const v of s.voci) if (v.id===id) return {...v, tag:s.tag, secId:s.id}; return null; };
 const descVoce = (v, modo) => { if (!isSR(v.secId) || !modo || modo==="entrambi") return v.nome+(v.tag?` (${v.tag})`:"");
   const mezzo = String(v.tag||"").replace(/^smont\.\/rimont\.\s*/,"");
-  return `${v.nome} \u2013 solo ${modo==="smonto"?"smontaggio":"rimontaggio"}${mezzo?` (${mezzo})`:""}`; };
+  return `${v.nome} \u2013 solo ${modo==="smonto"?"smontaggio":"montaggio"}${mezzo?` (${mezzo})`:""}`; };
+const descLibero = (det, modo) => "Sostituzione" + (det ? ": " + det : "") + (modo && modo!=="entrambi" ? ` \u2013 solo ${modo==="smonto"?"smontaggio":"montaggio"}` : "");
 const GENERICA = {id:"sost-sostituzione-generica", nome:"Sostituzione generica", min:0, max:0, cad:true, ast:false, libero:true};
 const normListino = secs => { if (!(Array.isArray(secs) && secs.length)) return DEF_LISTINO;
   const out = secs.map(s => ({id:String(s.id||slug(s.nome)), nome:String(s.nome||""), tag:String(s.tag||""), voci:(Array.isArray(s.voci)?s.voci:[]).map(v => ({id:String(v.id||s.id+"-"+slug(v.nome)), nome:String(v.nome||""), min:num(v.min), max:num(v.max)||num(v.min), cad:!!v.cad, ast:!!v.ast, libero:!!v.libero}))}));
@@ -1340,7 +1342,7 @@ function toggleVoce(id, on){
   const row = document.querySelector(`[data-lv="${CSS.escape(id)}"]`);
   const q = row.querySelector("[data-lq]"), pz = row.querySelector("[data-lp]"), dt = row.querySelector("[data-ld]"), md = row.querySelector("[data-lm]");
   c.righe = c.righe.filter(r=>!(r.listinoId===id && r.veicoloId===c._v));
-  if (on) c.righe.push(v.libero ? {veicoloId:c._v, listinoId:id, det:dt.value.trim(), descrizione:"Sostituzione"+(dt.value.trim()?": "+dt.value.trim():""), qta:num(q.value)||1, prezzo:num(pz.value)}
+  if (on) c.righe.push(v.libero ? {veicoloId:c._v, listinoId:id, det:dt.value.trim(), ...(md?{modo:md.value}:{}), descrizione:descLibero(dt.value.trim(), md?md.value:""), qta:num(q.value)||1, prezzo:num(pz.value)}
                  : {veicoloId:c._v, listinoId:id, ...(md?{modo:md.value}:{}), descrizione:descVoce(voceById(id)||v, md?md.value:""), qta:num(q.value)||1, prezzo:num(pz.value)});
   q.disabled = pz.disabled = !on; if (dt) dt.disabled = !on; if (md) md.disabled = !on; row.classList.toggle("on", on);
   if (on && dt && !dt.value) dt.focus();
@@ -1598,7 +1600,7 @@ document.addEventListener("change", e => {
 document.addEventListener("input", e => {
   const ds = e.target.dataset || {};
   if (ds.r!==undefined && formPrev.cur){ formPrev.cur.righe[Number(ds.r)][ds.f] = e.target.value; drawTot(); return; }
-  if (ds.ld && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===ds.ld && x.veicoloId===formPrev.cur._v); if (r){ r.det = e.target.value.trim(); r.descrizione = "Sostituzione" + (r.det ? ": " + r.det : ""); } return; }
+  if (ds.ld && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===ds.ld && x.veicoloId===formPrev.cur._v); if (r){ r.det = e.target.value.trim(); r.descrizione = descLibero(r.det, r.modo); } return; }
   if ((ds.lq || ds.lp) && formPrev.cur){ const r = formPrev.cur.righe.find(x=>x.listinoId===(ds.lq||ds.lp) && x.veicoloId===formPrev.cur._v); if (r){ r[ds.lq?"qta":"prezzo"] = e.target.value; drawTot(); } return; }
   if (e.target.id==="q"){ UI.q = e.target.value; $("#qRes").innerHTML = risultatiHtml(UI.q); return; }
   if (e.target.id==="pq"){ UI.prevQ = e.target.value; $("#prevList").innerHTML = prevListHtml((UI._prevBase||[]).filter(p=>cerca(p, UI.prevQ))); return; }
@@ -1613,8 +1615,9 @@ document.addEventListener("change", e => {
   if (ds.lchk && formPrev.cur) toggleVoce(ds.lchk, e.target.checked);
   if (ds.lm && formPrev.cur){ const v = voceById(ds.lm), r = formPrev.cur.righe.find(x=>x.listinoId===ds.lm && x.veicoloId===formPrev.cur._v);
     const f = (MODI_SR.find(m=>m[0]===e.target.value)||MODI_SR[0])[2], pz = document.querySelector(`[data-lp="${CSS.escape(ds.lm)}"]`);
-    const prezzo = r2(num(v && v.min) * f); if (pz) pz.value = String(prezzo);
-    if (r && v){ r.modo = e.target.value; r.prezzo = prezzo; r.descrizione = descVoce(v, r.modo); drawTot(); } }
+    if (v && v.libero){ if (r){ r.modo = e.target.value; r.descrizione = descLibero(r.det, r.modo); drawTot(); } }
+    else { const prezzo = r2(num(v && v.min) * f); if (pz) pz.value = String(prezzo);
+      if (r && v){ r.modo = e.target.value; r.prezzo = prezzo; r.descrizione = descVoce(v, r.modo); drawTot(); } } }
   if (e.target.id==="pFoto" && formPrev.cur){ const fs = [...e.target.files]; e.target.value = ""; if (fs.length) addFoto(fs); }
   if (ds.tipoSel){ const bx = document.getElementById(ds.tipoSel+"-altroBox"); if (bx){ bx.hidden = e.target.value!=="Altro"; if (!bx.hidden) document.getElementById(ds.tipoSel+"-altro").focus(); } }
   if (e.target.id==="pCli" && formPrev.cur && document.getElementById("pTipo")){ const t = cliente(e.target.value)?.tipoLavoro || "";
