@@ -798,6 +798,58 @@ function righeRim(){
 const adjRim = () => (formRimonta.sign==="-" ? -1 : 1) * r2(Math.abs(num(val("rmAdj"))));
 function drawRim(){ const el = $("#rmTot"); if (el) el.textContent = eur(calcPrev(righeRim(), adjRim()).totale); }
 
+/* --- resoconto del mese (o dell'anno) da scaricare --- */
+function resocontoHtml(anno, mese){
+  const per = mese ? `${MESI[mese-1]} ${anno}` : `Anno ${anno}`;
+  const inP = d => !!d && inPeriodo(d, anno, mese);
+  const t = totali(anno, mese), perc = tassePerc(), tasse = r2(t.fat*perc/100);
+  const nomeInc = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id===i.preventivoId); return p ? `Preventivo ${p.numero}/${p.anno}` : (i.descrizione||"Incasso"); };
+  const inc = []; for (const i of S.incassi){ const pg = pagamenti(i); pg.forEach((x,k) => { if (inP(x.data)) inc.push({data:x.data, cli:cliNome(i.clienteId), cosa:nomeInc(i)+(pg.length>1 || (!isPaid(i)) ? " (acconto)" : ""), tipo:i.tipo==="contanti"?"Contanti":"Bonifico", imp:x.importo}); }); }
+  inc.sort((a,b)=>a.data.localeCompare(b.data));
+  const sp = S.spese.filter(x=>inP(x.data)).sort((a,b)=>a.data.localeCompare(b.data));
+  const pv = S.preventivi.filter(x=>inP(x.data)).sort((a,b)=>a.data.localeCompare(b.data));
+  const ore = {}; for (const o of S.ore) if (inP(o.data)) { const k = cliNome(o.clienteId); (ore[k] ||= {h:0, e:0}); ore[k].h += num(o.ore); ore[k].e += num(o.ore)*num(o.paga); }
+  const deb = {}; for (const i of S.incassi) if (!isPaid(i)) { const k = cliNome(i.clienteId); deb[k] = r2((deb[k]||0) + residuo(i)); }
+  const tab = (head, rows, foot) => rows.length ? `<table><thead><tr>${head.map((h,k)=>`<th${k===head.length-1?' class="r"':""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody>${foot?`<tfoot><tr>${foot}</tr></tfoot>`:""}</table>` : `<p class="muted">Niente in questo periodo.</p>`;
+  const tr = cells => `<tr>${cells.map((c,k)=>`<td${k===cells.length-1?' class="r"':""}>${c}</td>`).join("")}</tr>`;
+  const cfg = S.cfg;
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Resoconto ${esc(per)}</title><style>
+body{font-family:Arial,sans-serif;color:#1a1a1a;font-size:12.5px;max-width:800px;margin:24px auto;padding:0 18px}
+h1{font-size:24px;color:#0b3a8c;margin:6px 0 2px} h2{font-size:16px;margin:22px 0 6px;border-bottom:2px solid #222;padding-bottom:3px}
+.muted{color:#666} .r{text-align:right;white-space:nowrap}
+table{width:100%;border-collapse:collapse} th{text-align:left;font-size:10.5px;text-transform:uppercase;color:#555;border-bottom:1px solid #999;padding:5px 4px} td{padding:5px 4px;border-bottom:1px solid #ddd;vertical-align:top}
+tfoot td{font-weight:bold;border-top:2px solid #222;border-bottom:0}
+.tot{width:100%;border-collapse:collapse;margin-top:8px} .tot td{padding:6px 8px;border:1px solid #ccc} .tot td.r{font-weight:bold;font-size:14px}
+.big td{background:#f2f4f7;font-size:15px}
+</style></head><body>
+<img src="${LOGO}" alt="Cernocar" style="height:60px">
+<h1>Resoconto \u00b7 ${esc(per)}</h1>
+<div class="muted">${esc(cfg.nome||"")}${cfg.piva?" \u00b7 P.IVA "+esc(cfg.piva):""} \u00b7 creato il ${fmtD(today())}</div>
+<h2>Totali</h2>
+<table class="tot">
+<tr><td>Incassato in contanti</td><td class="r">${eur(t.cash)}</td></tr>
+<tr><td>Incassato con bonifico</td><td class="r">${eur(t.fat)}</td></tr>
+<tr class="big"><td>Totale entrate</td><td class="r">${eur(t.entrate)}</td></tr>
+<tr><td>Uscite partita IVA</td><td class="r">\u2212 ${eur(t.spese)}</td></tr>
+<tr class="big"><td>Netto del lavoro</td><td class="r">${eur(t.netto)}</td></tr>
+<tr><td>Spese personali</td><td class="r">\u2212 ${eur(t.pers)}</td></tr>
+${perc?`<tr><td>Tasse da mettere da parte (${perc}% dei bonifici)</td><td class="r">${eur(tasse)}</td></tr>`:""}
+<tr><td>Ancora da incassare (oggi, in tutto)</td><td class="r">${eur(t.daIncassare)}</td></tr>
+</table>
+<h2>Incassi ricevuti</h2>
+${tab(["Data","Cliente","Cosa","Tipo","Importo"], inc.map(x=>tr([fmtD(x.data), esc(x.cli), esc(x.cosa), x.tipo, eur(x.imp)])), `<td colspan="4">Totale</td><td class="r">${eur(r2(inc.reduce((a,x)=>a+x.imp,0)))}</td>`)}
+<h2>Spese</h2>
+${tab(["Data","Tipo","Categoria","Descrizione","Importo"], sp.map(x=>tr([fmtD(x.data), isPers(x)?"Personale":"Partita IVA", esc(x.categoria||""), esc(x.descrizione||x.fornitore||""), eur(num(x.importo))])), `<td colspan="4">Totale</td><td class="r">${eur(r2(sp.reduce((a,x)=>a+num(x.importo),0)))}</td>`)}
+<h2>Lavori (preventivi)</h2>
+${tab(["Data","N.","Cliente","Veicolo","Stato","Totale"], pv.map(p=>{ const l = incPrev(p); const st = l ? (isPaid(l) ? "Incassato il "+fmtD(dataIncasso(l)) : (versato(l) ? "Restano "+eur(residuo(l)) : "Da incassare")) : (PREV_ST[p.stato]||PREV_ST.bozza)[0];
+  return tr([fmtD(p.data), `${esc(p.numero)}/${esc(p.anno)}`, esc(cliNome(p.clienteId)), esc((p.veicoli||[]).length>1 ? p.veicoli.map(v=>v.modello||v.targa).join(", ") : [p.modello,p.targa].filter(Boolean).join(" ")), st, eur(num(p.totale))]); }), `<td colspan="5">Totale lavori</td><td class="r">${eur(r2(pv.reduce((a,p)=>a+num(p.totale),0)))}</td>`)}
+<h2>Ore lavorate</h2>
+${tab(["Cliente","Ore","Importo"], Object.entries(ore).map(([k,v])=>tr([esc(k), String(r2(v.h)).replace(".",",")+" h", eur(r2(v.e))])))}
+<h2>Chi ti deve ancora pagare</h2>
+${tab(["Cliente","Da incassare"], Object.entries(deb).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>tr([esc(k), eur(v)])), `<td>Totale</td><td class="r">${eur(r2(Object.values(deb).reduce((a,v)=>a+v,0)))}</td>`)}
+</body></html>`;
+}
+
 /* --- ore lavorate --- */
 const fmtOre = n => String(r2(num(n))).replace(".",",") + " h";
 const oreLibere = (cliId, fino, prevId) => S.ore.filter(o => o.clienteId===cliId && (!o.preventivoId || o.preventivoId===prevId) && (!fino || o.data<=fino)).sort((a,b)=>(a.data||"").localeCompare(b.data||""));
@@ -1113,7 +1165,7 @@ function vIncassi(){
   list.sort(byDateDesc);
   const sum = list.reduce((a,i)=>a+num(i.importo),0);
   return head("Incassi", `<button class="btn primary" data-act="newIncasso">${I.plus}Incasso</button>`) + `
-  ${periodFilters()}
+  <div class="filters">${periodFilters()}<button class="btn" data-act="dlResoconto">Scarica resoconto${UI.mese?" del mese":" dell'anno"}</button></div>
   <div class="tiles">
     <div class="tile"><div class="lab"><span class="dot d-fat"></span>Fattura · bonifico</div><div class="val num">${eur(t.fat)}</div><div class="note">incassato · ${periodLabel()}</div></div>
     <div class="tile"><div class="lab"><span class="dot d-cash"></span>Contanti</div><div class="val num">${eur(t.cash)}</div><div class="note">senza fattura · ${periodLabel()}</div></div>
@@ -1249,7 +1301,7 @@ function vImpostazioni(){
     ${window.PWA?`<button class="btn" data-act="scollega" style="margin-top:10px">Cambia collegamento</button>`:""}
     <label class="check" style="margin-top:12px"><input type="checkbox" id="cCal" ${S.cfg.calendario!==false?"checked":""}> Copia gli appuntamenti su Google Calendar</label></div>
   <div class="panel"><h2>Esporta per il commercialista</h2><p class="hint" style="margin:0 0 12px">Crea un Foglio Google nella cartella Cernocar, con i dati del periodo scelto qui sotto.</p>
-    <div class="filters">${periodFilters()}<button class="btn" data-act="csvInc">Foglio incassi</button><button class="btn" data-act="csvSpese">Foglio spese</button></div>
+    <div class="filters">${periodFilters()}<button class="btn primary" data-act="dlResoconto">Resoconto PDF</button><button class="btn" data-act="csvInc">Foglio incassi</button><button class="btn" data-act="csvSpese">Foglio spese</button></div>
   </div>
   ${nEs?`<div class="panel"><h2>Dati di esempio</h2><p class="hint" style="margin:0 0 12px">Ci sono ${nEs} voci di esempio (i clienti con “(esempio)” nel nome e i loro movimenti). Eliminale quando inizi a usare il gestionale sul serio.</p><div id="esBox"><button class="btn danger" data-act="askDelEs">Elimina dati di esempio</button></div></div>`:""}`;
 }
@@ -1800,6 +1852,7 @@ const ACT = {
   saveCfg: async () => { if (!db){ toast("Dati non disponibili"); return; }
     const o = {calendario:S.cfg.calendario!==false, nome:val("cNome"), piva:val("cPiva"), cf:val("cCf"), indirizzo:val("cInd"), citta:val("cCitta"), telefono:val("cTel"), email:val("cEmail"), iban:val("cIban"), regime:val("cReg"), tariffa:r2(num(val("cTar"))), validita:Number(val("cVal"))||30, tassePerc:Math.max(0, Math.min(100, num(val("cTasse"))))};
     try { await db.doc("config/azienda").set(o); toast("Dati salvati"); } catch(e){ toast("Salvataggio non riuscito"); } },
+  dlResoconto: () => { const per = UI.mese ? `${MESI[UI.mese-1]}_${UI.anno}` : `Anno_${UI.anno}`; toast("Preparo il resoconto\u2026"); saveFile(`Resoconto_${per}.html`, resocontoHtml(UI.anno, UI.mese)); },
   csvInc: () => { const rows = S.incassi.filter(i=>inPeriodo(dataIncasso(i)||i.data, UI.anno, UI.mese)).sort((a,b)=>(a.data||"").localeCompare(b.data||""));
     const out = [["Data","Tipo","Cliente","Numero fattura","Targa","Descrizione","Importo","Incassato","Data incasso"].join(";"), ...rows.map(i=>[fmtD(i.data), i.tipo==="contanti"?"Contanti":"Fattura/bonifico", cliNome(i.clienteId), i.numero||"", i.targa||"", i.descrizione||"", csvNum(num(i.importo)), isPaid(i)?"Sì":"No", fmtD(dataIncasso(i)||"")].map(csvCell).join(";"))];
     saveFile(`Incassi_${UI.anno}${UI.mese?"-"+pad(UI.mese):""}.csv`, "﻿"+out.join("\r\n")); },
