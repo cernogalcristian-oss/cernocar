@@ -783,7 +783,9 @@ function formRimonta(p){
     <div class="box"><h3>Sconto o aggiunta sul totale</h3>
       <div class="filters"><div class="seg" role="group" aria-label="Tipo"><button type="button" data-act="rmSign" data-k="-" aria-pressed="${formRimonta.sign==="-"}">\u2212 Togli</button><button type="button" data-act="rmSign" data-k="+" aria-pressed="${formRimonta.sign==="+"}">+ Aggiungi</button></div>
       <input id="rmAdj" type="text" inputmode="decimal" aria-label="Importo" placeholder="0,00 \u20ac" value="${adj0?esc(String(Math.abs(adj0)).replace(".",",")):""}" style="width:110px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px"></div></div>
-    <div class="box"><div style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px"><span class="hint">Totale adesso</span><b class="num" style="text-align:right">${eur(num(p.totale))}</b><span class="hint">Totale dopo il rimontaggio</span><b class="num" id="rmTot" style="text-align:right;font-size:20px"></b></div></div>`,
+    <div class="box"><div style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px"><span class="hint">Totale adesso</span><b class="num" style="text-align:right">${eur(num(p.totale))}</b><span class="hint">Totale dopo il rimontaggio</span><b class="num" id="rmTot" style="text-align:right;font-size:20px"></b></div>
+      <div class="field" style="margin-top:10px"><label for="rmFinal">Oppure scrivi il totale finale (\u20ac)</label><input id="rmFinal" type="text" inputmode="decimal" placeholder="es. 280" style="font-size:17px;font-weight:700"></div>
+      <div class="hint">Scrivendo il totale finale, l'app calcola da sola lo sconto o l'aggiunta.</div></div>`,
     `<span class="grow"></span><button class="btn" data-act="backPrev">Annulla</button><button class="btn primary" data-act="rimontaSalva">Completa il preventivo</button>`);
   drawRim();
 }
@@ -1820,7 +1822,11 @@ document.addEventListener("input", e => {
   if (e.target.id==="pq"){ UI.prevQ = e.target.value; $("#prevList").innerHTML = prevListHtml((UI._prevBase||[]).filter(p=>cerca(p, UI.prevQ))); return; }
   if (e.target.id==="pAdj" && formPrev.cur){ drawTot(); return; }
   if (e.target.id==="pgImp"){ drawPiano(); return; }
-  if (e.target.id==="rmAdj" || (e.target.dataset && e.target.dataset.rmp!==undefined)){ drawRim(); return; }
+  if (e.target.id==="rmFinal"){ const fin = num(e.target.value); if (e.target.value.trim()==="") { drawRim(); return; }
+    const sub = calcPrev(righeRim(), 0).subtotale, diff = r2(fin - sub);
+    formRimonta.sign = diff < 0 ? "-" : "+"; document.getElementById("rmAdj").value = diff ? String(Math.abs(diff)).replace(".",",") : "";
+    document.querySelectorAll('[data-act="rmSign"]').forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.k===formRimonta.sign))); drawRim(); return; }
+  if (e.target.id==="rmAdj" || (e.target.dataset && e.target.dataset.rmp!==undefined)){ const fi = document.getElementById("rmFinal"); if (fi) fi.value = ""; drawRim(); return; }
   if ((e.target.id==="pTarga" || e.target.id==="pMod") && formPrev.cur && formPrev.cur.veicoli){ const v = formPrev.cur.veicoli.find(x=>x.id===formPrev.cur._v); if (v){ v[e.target.id==="pTarga"?"targa":"modello"] = e.target.value; drawVBar(); } return; }
   if ((e.target.id==="oOre" || e.target.id==="oPaga") && formOre.cur){ oCalc(); return; }
   if ((e.target.id==="pOre" || e.target.id==="pPaga") && formPrev.cur){ if (e.target.id==="pPaga") formPrev.cur._pagaTouched = true; drawTot(); return; }
