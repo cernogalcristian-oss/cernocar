@@ -173,7 +173,9 @@ main{min-width:0;padding-block:20px 40px;padding-left:max(24px,env(safe-area-ins
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field.full{grid-column:1/-1}
 .field label{font-size:12.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.field input,.field select,.field textarea{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
+.field input,.field select,.field textarea{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-height:42px;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left}
 .field textarea{min-height:70px;resize:vertical}
 .check{display:flex;align-items:center;gap:8px;font-weight:600}
 .check input{width:18px;height:18px}
@@ -654,7 +656,7 @@ function vRiepilogo(){
       ${prossimi.length ? `<div class="list">${prossimi.map(rowApp).join("")}</div>` : emptyBox("Nessun appuntamento in programma","Aggiungine uno dall'Agenda.")}
     </div>
     <div class="panel"><h2>Da incassare <a class="more" href="#incassi">Incassi</a></h2>
-      ${daInc.length ? `<div class="list">${daInc.map(rowInc).join("")}</div>` : emptyBox("Tutto incassato","Nessun pagamento in attesa.")}
+      ${daInc.length ? `<div class="list">${daInc.map(rowIncOPrev).join("")}</div>` : emptyBox("Tutto incassato","Nessun pagamento in attesa.")}
     </div>
   </div>
   <div class="panel"><h2>${Y}: entrate e spese per mese <a class="more" href="#statistiche">Statistiche</a></h2>
@@ -721,7 +723,7 @@ function daIncassareHtml(){
         <div style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${esc(cliNome(r.cid))}</b><div class="hint">${r.arr.length} ${r.arr.length===1?"da incassare":"da incassare"} \u00b7 dal ${fmtD(r.arr[0].data)}${r.scad?` \u00b7 <b style="color:var(--bad)">${r.scad} ${r.scad===1?"scaduta":"scadute"}</b>`:""}${r.cash?` \u00b7 contanti ${eur(r.cash)}`:""}</div></div>
         <b class="num" style="font-size:17px;white-space:nowrap">${eur(r.tot)}</b>
       </summary>
-      <div class="list" style="padding:0 12px 8px">${r.arr.map(rowInc).join("")}</div></details>`).join("")}</div></div>`;
+      <div class="list" style="padding:0 12px 8px">${r.arr.map(rowIncOPrev).join("")}</div></details>`).join("")}</div></div>`;
 }
 
 /* --- ore lavorate --- */
@@ -1096,6 +1098,7 @@ function prevListHtml(list){
   return list.length ? `<div class="list">${list.map(rowPrevPay).join("")}</div>` : (UI.prevQ ? emptyBox("Nessun preventivo trovato",`Nessuna targa o modello contiene “${esc(UI.prevQ)}”.`) : emptyBox("Nessun preventivo","Tocca “Preventivo”, spunta le voci del listino e ottieni subito il totale."));
 }
 const incPrev = p => p && p.id ? S.incassi.find(i=>i.id==="prev-"+p.id) : null;
+const rowIncOPrev = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id===i.preventivoId); return p ? rowPrevPay(p) : rowInc(i); };
 function rowPrevPay(p){
   const i = incPrev(p); if (!i) return rowPrev(p);
   const paid = isPaid(i), cash = i.tipo==="contanti";
