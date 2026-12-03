@@ -434,17 +434,36 @@ load.catch(e => { if (conn) showSetup(e && e.code === "not_granted" ? "La chiave
 load.catch(e => errs.forEach(fn => fn(e)));
 const reload = () => call("apiLoad").then(all => { fill(all); emitAll(); }).catch(() => {});
 const newId = () => { const a = "abcdefghijklmnopqrstuvwxyz0123456789"; let s = ""; for (let i = 0; i < 20; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+/* salvataggi veloci: il telefono aggiorna subito, Google riceve i dati in sottofondo, uno alla volta e in ordine */
+let coda = Promise.resolve(), inCoda = 0;
+const statoSalvo = (testo, errore) => {
+  let el = document.getElementById("salvaStato");
+  if (!el){ el = document.createElement("div"); el.id = "salvaStato"; el.setAttribute("role","status");
+    el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:95;font:600 12.5px/1.2 system-ui,sans-serif;padding:6px 12px;border-radius:99px;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.18)";
+    document.body.appendChild(el); }
+  el.textContent = testo; el.hidden = !testo;
+  el.style.background = errore ? "#b3261e" : "#141c24"; el.style.color = "#fff";
+};
+const aggiornaStato = () => { if (inCoda > 0) statoSalvo("Salvo su Google\u2026"); else if (!statoSalvo.errore) statoSalvo(""); };
+const inviaInCoda = (fn, ...args) => {
+  inCoda++; aggiornaStato();
+  const p = coda.then(() => call(fn, ...args));
+  coda = p.catch(() => {});
+  p.then(() => { inCoda--; aggiornaStato(); }, () => { inCoda--; statoSalvo.errore = true; statoSalvo("Un salvataggio non \u00e8 riuscito: controlla internet e riprova", true);
+    setTimeout(() => { statoSalvo.errore = false; aggiornaStato(); }, 6000); reload(); });
+  return p;
+};
+window.addEventListener("beforeunload", e => { if (inCoda > 0){ e.preventDefault(); e.returnValue = ""; } });
 const write = async (col, id, data) => {
   (store[col] ||= {})[id] = clone(data); emit(col);
-  try { const saved = await call("apiSet", col, id, JSON.stringify(data)); if (saved) { store[col][id] = JSON.parse(saved); emit(col); } }
-  catch(e){ reload(); throw e; }
+  inviaInCoda("apiSet", col, id, JSON.stringify(data)).then(saved => { if (saved && store[col] && store[col][id]) { store[col][id] = JSON.parse(saved); emit(col); } }).catch(() => {});
 };
 function docRef(col, id){ return {
   id, path: col + "/" + id,
   get: async () => { await load; return docSnap(id, (store[col] || {})[id]); },
   set: data => write(col, id, data),
   update: async data => { await load; const cur = (store[col] || {})[id]; if (!cur) throw {code:"invalid_argument", message:"documento mancante"}; return write(col, id, {...cur, ...data}); },
-  delete: async () => { if (store[col]) delete store[col][id]; emit(col); try { await call("apiDelete", col, id); } catch(e){ reload(); throw e; } },
+  delete: async () => { if (store[col]) delete store[col][id]; emit(col); inviaInCoda("apiDelete", col, id).catch(() => {}); },
   onSnapshot: (next, err) => { const k = col + "/" + id; (docSubs[k] ||= new Set()).add(next); if (err) errs.add(err); if (ready) next(docSnap(id, (store[col] || {})[id])); return () => docSubs[k].delete(next); }
 };}
 function colRef(col){ return {
