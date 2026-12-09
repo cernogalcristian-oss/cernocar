@@ -250,6 +250,8 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 .orebox.on{border-style:solid}
 .orelist{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:2px;max-height:150px;overflow:auto}
 .ev-rim{background:var(--accent);color:var(--accent-ink)}
+.ev-nota{background:var(--cash-soft);color:var(--cash);border:1px solid var(--cash)}
+.ev.wl.ev-nota{white-space:pre-wrap}
 .ev-prev{background:var(--surface);color:var(--accent);border:1.5px solid var(--accent)}
 .ev-more{background:transparent;color:var(--muted);font-weight:600}
 .cal{gap:5px}
@@ -566,7 +568,7 @@ const normListino = secs => { if (!(Array.isArray(secs) && secs.length)) return 
   return out; };
 const rangeTxt = v => v.max>v.min ? `${eur(v.min)} – ${eur(v.max)}` : eur(v.min);
 
-const S = {cfg:{...DEF_CFG}, listino:DEF_LISTINO, clienti:[], ore:[], appuntamenti:[], incassi:[], spese:[], preventivi:[], loaded:{}, status:"loading"};
+const S = {cfg:{...DEF_CFG}, listino:DEF_LISTINO, clienti:[], ore:[], note:[], appuntamenti:[], incassi:[], spese:[], preventivi:[], loaded:{}, status:"loading"};
 const UI = {calView:"mese", calWk:null, statY:new Date().getFullYear(), calY:new Date().getFullYear(), calM:new Date().getMonth(), calSel:null, spTipo:"", anno:new Date().getFullYear(), mese:new Date().getMonth()+1, incTab:"tutti", agTab:"prossimi", prevTab:"tutti", spCat:""};
 let db = null, downloads = null, assets = null;
 const blobUrl = id => window.gasPhotoSrc ? gasPhotoSrc(id) : "/_blob/" + encodeURIComponent(id);
@@ -1088,6 +1090,7 @@ function settimanaHtml(ws, ev, tday, sel){
       for (const p of e.prev){ const l = incPrev(p);
         const cls = l ? (isPaid(l) ? (l.tipo==="contanti"?"ev-cash":"ev-bon") : "ev-wait") : "ev-prev";
         r.push(riga(cls, `Prev. ${esc(p.numero)} \u00b7 ${esc(cliNome(p.clienteId))} \u00b7 ${eur(num(p.totale))}${l ? (isPaid(l) ? ` \u00b7 inc. ${dm(dataIncasso(l))}` : (versato(l) ? ` \u00b7 restano ${eur(residuo(l))}` : " \u00b7 da incassare")) : ""}`)); }
+      for (const n of e.nota) r.push(riga("ev-nota", `Nota: ${esc(n.testo||"")}`));
       for (const p of e.rim) r.push(riga("ev-rim", `Rimontaggio \u00b7 Prev. ${esc(p.numero)} \u00b7 ${esc(cliNome(p.clienteId))}${p.targa?" \u00b7 "+esc(p.targa):""} \u00b7 smontata il ${dm(p.data)}`));
       for (const o of e.ore) r.push(riga("ev-ore", `${esc(fmtOre(o.ore))} \u00b7 ${esc(cliNome(o.clienteId))}${o.descrizione?" \u00b7 "+esc(o.descrizione):""}`));
       const giaNelPrev = i => i.preventivoId && e.prev.some(p=>p.id===i.preventivoId);
@@ -1107,13 +1110,14 @@ function vCalendario(){
   const Y = UI.calY, M = UI.calM, mm = pad(M+1), pre = Y+"-"+mm;
   const sett = UI.calView==="settimana", ws = sett ? (UI.calWk || lunedi(today())) : null, we = sett ? addDays(ws, 6) : null;
   const inPer = d => sett ? (d>=ws && d<=we) : d.slice(0,7)===pre;
-  const ev = {}; const add = (d,k,x) => { if (!d || !inPer(d)) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[]})[k]).push(x); };
+  const ev = {}; const add = (d,k,x) => { if (!d || !inPer(d)) return; ((ev[d] ||= {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[],nota:[]})[k]).push(x); };
   const giornoLavoro = i => (i.preventivoId && S.preventivi.find(p=>p.id===i.preventivoId)?.data) || i.data || dataIncasso(i);
   for (const i of S.incassi){ if (isPaid(i)) add(giornoLavoro(i), i.tipo==="contanti"?"cash":"bon", i); else add(giornoLavoro(i), "wait", i); }
   for (const s of S.spese) add(s.data, isPers(s)?"pers":"out", s);
   for (const a of S.appuntamenti) if (a.stato!=="annullato") add(a.data, "app", a);
   for (const p of S.preventivi) add(p.data, "prev", p);
   for (const p of S.preventivi) if (p.dataMontaggio && p.dataMontaggio!==p.data) add(p.dataMontaggio, "rim", p);
+  for (const n of S.note) add(n.data, "nota", n);
   for (const o of S.ore) add(o.data, "ore", o);
   const t = sett ? totaliRange(ws, we) : totali(Y, M+1);
   const first = new Date(Y, M, 1), lead = (first.getDay()+6)%7, days = new Date(Y, M+1, 0).getDate();
@@ -1130,6 +1134,7 @@ function vCalendario(){
       if (e.app.length) pills.push(`<span class="ev ev-app" title="${e.app.length} appuntamenti">${e.app.length>1?e.app.length+" app.":esc(e.app[0].ora||"app.")}</span>`);
       const prevSoli = e.prev.filter(p=>!incPrev(p));
       if (prevSoli.length) pills.push(`<span class="ev ev-prev" title="${prevSoli.length} preventivi · ${eur(sum(prevSoli.map(p=>({importo:p.totale}))))}">${prevSoli.length>1?prevSoli.length+" prev.":"Prev."}</span>`);
+      if (e.nota.length) pills.push(`<span class="ev ev-nota" title="${esc(e.nota.map(n=>n.testo).join(" \u00b7 "))}">${e.nota.length>1?e.nota.length+" note":"Nota"}</span>`);
       if (e.rim.length) pills.push(`<span class="ev ev-rim" title="Rimontaggio">${e.rim.length>1?e.rim.length+" rim.":"Rimont."}</span>`);
       if (e.ore.length) pills.push(`<span class="ev ev-ore" title="Ore lavorate">${esc(fmtOre(e.ore.reduce((a,o)=>a+num(o.ore),0)).replace(" ",""))}</span>`);
       evs = pills.join("");
@@ -1148,12 +1153,12 @@ function vCalendario(){
   }
   let det = "";
   if (sel){
-    const e = ev[sel] || {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[]};
+    const e = ev[sel] || {cash:[],bon:[],out:[],pers:[],app:[],wait:[],prev:[],ore:[],rim:[],nota:[]};
     const giaNelPrev = i => i.preventivoId && e.prev.some(p=>p.id===i.preventivoId);
-    const items = [...e.app.map(rowApp), ...e.rim.map(rowRimonto), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
+    const items = [...e.nota.map(rowNota), ...e.app.map(rowApp), ...e.rim.map(rowRimonto), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
     det = `<div class="panel" id="calDet"><h2>${esc(dayLabel(sel))} · ${fmtD(sel)}</h2>
       ${items.length ? `<div class="list">${items.join("")}</div>` : emptyBox("Niente in questo giorno","Aggiungi un movimento qui sotto.")}
-      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
+      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calNota">${I.plus}Nota</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
   }
   return head("Calendario") + `
   <div class="filters"><div class="seg" role="group" aria-label="Vista"><button data-act="calVista" data-k="mese" aria-pressed="${!sett}">Mese</button><button data-act="calVista" data-k="settimana" aria-pressed="${sett}">Settimana</button></div></div>
@@ -1165,7 +1170,7 @@ function vCalendario(){
     <div class="tile t-pers"><div class="lab">Spese personali</div><div class="val num">${eur(t.pers)}</div></div>
   </div>
   ${sett ? `<div class="wlist">${settimanaHtml(ws, ev, tday, sel)}</div>` : `<div class="cal">${cells}</div>`}
-  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita partita IVA</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="background:var(--accent)"></span>Rimontaggio</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
+  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita partita IVA</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="background:var(--accent)"></span>Rimontaggio</span><span><span class="dot" style="background:var(--cash)"></span>Nota</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
   ${det || `<div class="hint">Tocca un giorno per vedere i movimenti e aggiungerne di nuovi.</div>`}`;
 }
 
@@ -1257,6 +1262,17 @@ function prevListHtml(list){
 }
 const incPrev = p => p && p.id ? S.incassi.find(i=>i.id==="prev-"+p.id) : null;
 const rowIncOPrev = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id===i.preventivoId); return p ? rowPrevPay(p) : rowInc(i); };
+function rowNota(n){
+  return `<button class="row" data-act="editNota" data-id="${esc(n.id)}" style="grid-template-columns:58px minmax(0,1fr)"><div class="when"><span class="chip" style="background:var(--cash-soft);color:var(--cash)">Nota</span></div>
+  <div class="what"><div class="t" style="white-space:pre-wrap;font-weight:500">${esc(n.testo||"")}</div></div></button>`;
+}
+function formNota(n = {}){
+  formNota.cur = n;
+  openSheet(n.id ? "Nota" : "Nuova nota", `<div class="form">${fld("nData","Giorno",n.data||today(),"date")}
+    <div class="field full"><label for="nTesto">Nota</label><textarea id="nTesto" placeholder="es. Chiamare GV car per il pagamento" style="min-height:120px">${esc(n.testo||"")}</textarea></div></div>`,
+    `${n.id?delBtn("delNota"):""}<span class="grow"></span><button class="btn primary" data-act="saveNota">Salva nota</button>`);
+  setTimeout(() => document.getElementById("nTesto")?.focus(), 50);
+}
 function rowRimonto(p){
   const d = new Date(p.dataMontaggio+"T12:00:00");
   return `<button class="row" data-act="viewPrev" data-id="${esc(p.id)}"><div class="when">${MESI_B[d.getMonth()]}<b>${d.getDate()}</b></div>
@@ -1766,6 +1782,12 @@ const ACT = {
   calDay: d => { UI.calSel = d.d; render(); document.getElementById("calDet")?.scrollIntoView({block:"nearest"}); },
   calInc: () => formInc({}, {data:UI.calSel||today()}),
   calPrev: () => formPrev({data:UI.calSel||today()}),
+  calNota: () => formNota({data:UI.calSel||today()}),
+  editNota: d => formNota(S.note.find(x=>x.id===d.id)),
+  saveNota: async () => { const n = formNota.cur, testo = val("nTesto");
+    if (!testo){ toast("Scrivi la nota"); return; }
+    if (await save("config", n.id, {nota:true, data:val("nData")||today(), testo})){ closeSheet(); toast("Nota salvata"); } },
+  delNota: async () => { if (await remove("config", formNota.cur.id)){ closeSheet(); toast("Nota eliminata"); } },
   calOre: () => formOre({data:UI.calSel||today()}),
   newOre: () => formOre(),
   editOre: d => formOre(S.ore.find(x=>x.id===d.id)),
@@ -1988,6 +2010,7 @@ render();
     db.collection(k).onSnapshot(snap => { S[k] = snap.docs.map(d => ({id:d.id, ...d.data()})); if (!snap.metadata.fromCache) S.loaded[k] = true; done(); schedule(); },
       () => { S.status = "error"; schedule(); });
   }
+  db.collection("config").onSnapshot(snap => { S.note = snap.docs.filter(d => d.data().nota).map(d => ({id:d.id, ...d.data()})); schedule(); }, () => {});
   db.doc("config/listino").onSnapshot(s => { S.listino = s.exists ? normListino(s.data().sezioni) : DEF_LISTINO; schedule(); }, () => {});
   db.doc("config/azienda").onSnapshot(s => { S.cfg = {...DEF_CFG, ...(s.exists ? s.data() : {})}; schedule(); }, () => {});
 })();
