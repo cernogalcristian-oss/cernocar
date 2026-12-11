@@ -1268,8 +1268,7 @@ function rowNota(n){
 }
 function formCarb(data){
   formCarb.st = {carb:"Benzina", uso:"piva"};
-  openSheet("Benzina / GPL", `<div class="filters"><div class="seg" role="group" aria-label="Carburante"><button type="button" data-act="carbTipo" data-k="Benzina" aria-pressed="true">Benzina</button><button type="button" data-act="carbTipo" data-k="GPL" aria-pressed="false">GPL</button></div>
-    <div class="seg" role="group" aria-label="Per cosa"><button type="button" data-act="carbUso" data-k="piva" aria-pressed="true">Lavoro (P.IVA)</button><button type="button" data-act="carbUso" data-k="personale" aria-pressed="false">Personale</button></div></div>
+  openSheet("Benzina / GPL", `<div class="filters"><div class="seg" role="group" aria-label="Carburante"><button type="button" data-act="carbTipo" data-k="Benzina" aria-pressed="true">Benzina</button><button type="button" data-act="carbTipo" data-k="GPL" aria-pressed="false">GPL</button></div></div>
     <div class="form">${fld("cbImp","Quanto hai speso (\u20ac)","","text",false,'inputmode="decimal" placeholder="es. 40"')}${fld("cbData","Giorno",data||today(),"date")}</div>`,
     `<span class="grow"></span><button class="btn primary" data-act="saveCarb">Salva</button>`);
   setTimeout(() => document.getElementById("cbImp")?.focus(), 50);
@@ -1796,7 +1795,8 @@ const ACT = {
   carbUso: (d,t) => { formCarb.st.uso = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
   saveCarb: async () => { const st = formCarb.st, imp = r2(num(val("cbImp")));
     if (!imp){ toast("Scrivi quanto hai speso"); return; }
-    const o = {tipo:st.uso, categoria: st.uso==="personale" ? "Spese auto" : "Carburante", descrizione:st.carb, fornitore:"", metodo:"Carta", data:val("cbData")||today(), importo:imp};
+    // un solo veicolo per lavoro e privato: il carburante va sempre tra le spese di lavoro, categoria Carburante
+    const o = {tipo:"piva", categoria:"Carburante", descrizione:st.carb, fornitore:"", metodo:"Carta", data:val("cbData")||today(), importo:imp};
     if (await save("spese", undefined, o)){ closeSheet(); toast(`${st.carb} ${eur(imp)} salvata`); } },
   editNota: d => formNota(S.note.find(x=>x.id===d.id)),
   saveNota: async () => { const n = formNota.cur, testo = val("nTesto");
