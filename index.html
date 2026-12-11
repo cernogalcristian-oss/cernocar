@@ -676,7 +676,7 @@ function vRiepilogo(){
   <div class="tiles">
     <div class="tile"><div class="lab"><span class="dot d-fat"></span>Fattura · bonifico</div><div class="val num">${eur(tm.fat)}</div><div class="note">incassato in ${MESI[M-1].toLowerCase()}</div></div>
     <div class="tile"><div class="lab"><span class="dot d-cash"></span>Contanti</div><div class="val num">${eur(tm.cash)}</div><div class="note">senza fattura, ${MESI[M-1].toLowerCase()}</div></div>
-    <div class="tile"><div class="lab"><span class="dot d-spesa"></span>Uscite P.IVA</div><div class="val num">${eur(tm.spese)}</div><div class="note">netto mese ${eur(tm.netto)} · personali ${eur(tm.pers)}</div></div>
+    <div class="tile"><div class="lab"><span class="dot d-spesa"></span>Uscite</div><div class="val num">${eur(tm.spese)}</div><div class="note">netto mese ${eur(tm.netto)} · personali ${eur(tm.pers)}</div></div>
     <div class="tile"><div class="lab"><span class="dot d-due"></span>Da incassare</div><div class="val num">${eur(tm.daIncassare)}</div><div class="note">${tm.nDaInc} in attesa${tm.nScadute?`, <b style="color:var(--bad)">${tm.nScadute} ${tm.nScadute===1?"scaduta":"scadute"}</b>`:""}</div></div>
   </div>
   <div class="grid2">
@@ -689,11 +689,11 @@ function vRiepilogo(){
   </div>
   <div class="panel"><h2>${Y}: entrate e spese per mese <a class="more" href="#statistiche">Statistiche</a></h2>
     <div class="bars">${bars}</div>
-    <div class="legend"><span><span class="dot d-fat"></span>Fattura · bonifico</span><span><span class="dot d-cash"></span>Contanti</span><span><span class="dot d-spesa"></span>Uscite partita IVA</span></div>
+    <div class="legend"><span><span class="dot d-fat"></span>Fattura · bonifico</span><span><span class="dot d-cash"></span>Contanti</span><span><span class="dot d-spesa"></span>Uscite</span></div>
   </div>
   <div>
     <div class="panel"><h2>Anno ${Y}</h2>
-      <dl class="kv"><dt>Incassato con fattura</dt><dd>${eur(ty.fat)}</dd><dt>Incassato in contanti</dt><dd>${eur(ty.cash)}</dd><dt>Totale entrate</dt><dd>${eur(ty.entrate)}</dd><dt>Uscite partita IVA</dt><dd>− ${eur(ty.spese)}</dd><dt><b>Netto lavoro</b></dt><dd style="font-size:17px">${eur(ty.netto)}</dd><dt>Spese personali</dt><dd>− ${eur(ty.pers)}</dd><dt><b>Rimane</b></dt><dd>${eur(r2(ty.netto-ty.pers))}</dd></dl>
+      <dl class="kv"><dt>Incassato con fattura</dt><dd>${eur(ty.fat)}</dd><dt>Incassato in contanti</dt><dd>${eur(ty.cash)}</dd><dt>Totale entrate</dt><dd>${eur(ty.entrate)}</dd><dt>Uscite</dt><dd>− ${eur(ty.spese)}</dd><dt><b>Netto lavoro</b></dt><dd style="font-size:17px">${eur(ty.netto)}</dd><dt>Spese personali</dt><dd>− ${eur(ty.pers)}</dd><dt><b>Rimane</b></dt><dd>${eur(r2(ty.netto-ty.pers))}</dd></dl>
     </div>
   </div>`;
 }
@@ -851,7 +851,7 @@ tfoot td{font-weight:bold;border-top:2px solid #222;border-bottom:0}
 <tr><td>Incassato in contanti</td><td class="r">${eur(t.cash)}</td></tr>
 <tr><td>Incassato con bonifico</td><td class="r">${eur(t.fat)}</td></tr>
 <tr class="big"><td>Totale entrate</td><td class="r">${eur(t.entrate)}</td></tr>
-<tr><td>Uscite partita IVA</td><td class="r">\u2212 ${eur(t.spese)}</td></tr>
+<tr><td>Uscite</td><td class="r">\u2212 ${eur(t.spese)}</td></tr>
 <tr class="big"><td>Netto del lavoro</td><td class="r">${eur(t.netto)}</td></tr>
 <tr><td>Spese personali</td><td class="r">\u2212 ${eur(t.pers)}</td></tr>
 ${perc?`<tr><td>Tasse da mettere da parte (${perc}% dei bonifici)</td><td class="r">${eur(tasse)}</td></tr>`:""}
@@ -990,7 +990,7 @@ function chartMesi(Y){
     if (hp > 0) bars += `<path d="${topRound(x2+.5, base-ho-gap2-hp+.5, bw-1, hp-1, 4)}" style="fill:var(--yel);stroke:var(--yel-edge)" stroke-width="1"/>`;
     if (ho > 0) bars += hp>0 ? `<rect x="${x2}" y="${base-ho}" width="${bw}" height="${ho}" style="fill:var(--red)"/>` : `<path d="${topRound(x2, base-ho, bw, ho, 4)}" style="fill:var(--red)"/>`;
     labs += `<text x="${cx}" y="${H-6}" text-anchor="middle">${narrow ? x.m[0] : MESI_B[i]}</text>`;
-    hits += `<rect class="hit" x="${pl+cw*i}" y="${pt}" width="${cw}" height="${ph}" ${tipAttr(`${x.m} ${Y}\nEntrate ${euro0(x.entrate)}\n  bonifico ${euro0(x.fat)} · contanti ${euro0(x.cash)}\nUscite P.IVA ${euro0(x.spese)}\nSpese personali ${euro0(x.pers)}\nNetto lavoro ${euro0(x.netto)}`)}/>`;
+    hits += `<rect class="hit" x="${pl+cw*i}" y="${pt}" width="${cw}" height="${ph}" ${tipAttr(`${x.m} ${Y}\nEntrate ${euro0(x.entrate)}\n  bonifico ${euro0(x.fat)} · contanti ${euro0(x.cash)}\nUscite ${euro0(x.spese)}\nSpese personali ${euro0(x.pers)}\nNetto lavoro ${euro0(x.netto)}`)}/>`;
   });
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Entrate e uscite per mese ${Y}">${g}${hits}${bars}<line x1="${pl}" x2="${W-pr}" y1="${y(0)}" y2="${y(0)}" style="stroke:var(--muted)" stroke-width="1"/>${labs}</svg>`;
 }
@@ -1041,12 +1041,12 @@ function vStatistiche(){
   return head("Statistiche", `<select id="fStatY" aria-label="Anno" class="btn">${years.map(y=>`<option ${y===Y?"selected":""}>${y}</option>`).join("")}</select>`, `Anno ${Y} · tocca le barre per vedere i numeri`) + `
   <div class="tiles">
     <div class="tile t-bon"><div class="lab">Guadagno (entrate)</div><div class="val num">${eur(ty.entrate)}</div><div class="note">${delta(cur.entrate, prev.entrate)}</div></div>
-    <div class="tile t-out"><div class="lab">Uscite partita IVA</div><div class="val num">${eur(ty.spese)}</div><div class="note">${delta(cur.spese, prev.spese, true)}</div></div>
+    <div class="tile t-out"><div class="lab">Uscite</div><div class="val num">${eur(ty.spese)}</div><div class="note">${delta(cur.spese, prev.spese, true)}</div></div>
     <div class="tile"><div class="lab">Netto lavoro</div><div class="val num">${eur(ty.netto)}</div><div class="note">margine ${margine}% · ${delta(cur.netto, prev.netto)}</div></div>
     <div class="tile t-pers"><div class="lab">Spese personali</div><div class="val num">${eur(ty.pers)}</div><div class="note">rimane ${eur(r2(ty.netto-ty.pers))}</div></div>
   </div>
   <div class="panel"><h2>Entrate e uscite per mese</h2>${chartMesi(Y)}
-    <div class="legend"><span><span class="dot d-fat"></span>Entrate bonifico</span><span><span class="dot d-cash"></span>Entrate contanti</span><span><span class="dot d-spesa"></span>Uscite P.IVA</span><span><span class="dot d-pers"></span>Spese personali</span></div>
+    <div class="legend"><span><span class="dot d-fat"></span>Entrate bonifico</span><span><span class="dot d-cash"></span>Entrate contanti</span><span><span class="dot d-spesa"></span>Uscite</span><span><span class="dot d-pers"></span>Spese personali</span></div>
     <div class="hint" style="margin-top:6px">Per ogni mese: barra di sinistra = entrate, barra di destra = uscite.</div></div>
   <div class="panel"><h2>Guadagno netto da inizio anno</h2><div class="hint" style="margin:-4px 0 8px">Entrate meno uscite della partita IVA, sommate mese dopo mese.</div>${chartNetto(Y)}</div>
   <div class="grid2">
@@ -1061,7 +1061,7 @@ function vStatistiche(){
     <div class="panel"><h2>Spese per categoria</h2>${hbars(catRows)}</div>
   </div>
   <div class="panel"><details class="tv"><summary>Tabella mese per mese</summary><div class="tablewrap" style="overflow-x:auto;margin-top:10px"><table class="stab">
-    <thead><tr><th>Mese</th><th>Bonifico</th><th>Contanti</th><th>Entrate</th><th>Uscite P.IVA</th><th>Netto</th><th>Personali</th></tr></thead>
+    <thead><tr><th>Mese</th><th>Bonifico</th><th>Contanti</th><th>Entrate</th><th>Uscite</th><th>Netto</th><th>Personali</th></tr></thead>
     <tbody>${d.map(x=>`<tr><td>${x.m}</td><td>${eur(x.fat)}</td><td>${eur(x.cash)}</td><td>${eur(x.entrate)}</td><td>${eur(x.spese)}</td><td>${eur(x.netto)}</td><td>${eur(x.pers)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td>Totale</td><td>${eur(ty.fat)}</td><td>${eur(ty.cash)}</td><td>${eur(ty.entrate)}</td><td>${eur(ty.spese)}</td><td>${eur(ty.netto)}</td><td>${eur(ty.pers)}</td></tr></tfoot></table></div></details></div>`;
 }
@@ -1144,7 +1144,7 @@ function vCalendario(){
           evs += `<span class="ev ${cls}" title="${nome} ${eur(num(i.importo))} \u00b7 incassato il ${fmtD(di)}">+${k0(num(i.importo))}<small>inc. ${dm(di)}</small></span>`; });
         if (lista.length > 3) evs += `<span class="ev ${cls}">+${lista.length-3}</span>`;
       }
-      if (e.out.length) evs += `<span class="ev ev-out" title="Uscite P.IVA ${eur(sum(e.out))}">−${k0(sum(e.out))}</span>`;
+      if (e.out.length) evs += `<span class="ev ev-out" title="Uscite ${eur(sum(e.out))}">−${k0(sum(e.out))}</span>`;
       if (e.pers.length) evs += `<span class="ev ev-pers" title="Personale ${eur(sum(e.pers))}">−${k0(sum(e.pers))}</span>`;
       e.wait.slice(0,3).forEach(i => { evs += `<span class="ev ev-wait" title="Da incassare ${eur(residuo(i))} \u00b7 ${esc(cliNome(i.clienteId))}">${k0(residuo(i))}</span>`; });
       if (e.wait.length > 3) evs += `<span class="ev ev-wait" title="Altri da incassare">+${e.wait.length-3}</span>`;
@@ -1158,7 +1158,7 @@ function vCalendario(){
     const items = [...e.nota.map(rowNota), ...e.app.map(rowApp), ...e.rim.map(rowRimonto), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
     det = `<div class="panel" id="calDet"><h2>${esc(dayLabel(sel))} · ${fmtD(sel)}</h2>
       ${items.length ? `<div class="list">${items.join("")}</div>` : emptyBox("Niente in questo giorno","Aggiungi un movimento qui sotto.")}
-      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calNota">${I.plus}Nota</button><button class="btn" data-act="calCarb">${I.plus}Benzina / GPL</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
+      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calNota">${I.plus}Nota</button><button class="btn" data-act="calCarb">${I.plus}Benzina / GPL</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
   }
   return head("Calendario") + `
   <div class="filters"><div class="seg" role="group" aria-label="Vista"><button data-act="calVista" data-k="mese" aria-pressed="${!sett}">Mese</button><button data-act="calVista" data-k="settimana" aria-pressed="${sett}">Settimana</button></div></div>
@@ -1166,11 +1166,11 @@ function vCalendario(){
   <div class="tiles">
     <div class="tile t-cash"><div class="lab">Incassi contanti</div><div class="val num">${eur(t.cash)}</div></div>
     <div class="tile t-bon"><div class="lab">Incassi bonifico</div><div class="val num">${eur(t.fat)}</div></div>
-    <div class="tile t-out"><div class="lab">Uscite partita IVA</div><div class="val num">${eur(t.spese)}</div></div>
+    <div class="tile t-out"><div class="lab">Uscite</div><div class="val num">${eur(t.spese)}</div></div>
     <div class="tile t-pers"><div class="lab">Spese personali</div><div class="val num">${eur(t.pers)}</div></div>
   </div>
   ${sett ? `<div class="wlist">${settimanaHtml(ws, ev, tday, sel)}</div>` : `<div class="cal">${cells}</div>`}
-  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita partita IVA</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="background:var(--accent)"></span>Rimontaggio</span><span><span class="dot" style="background:var(--cash)"></span>Nota</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
+  <div class="legend"><span><span class="dot d-cash"></span>Incasso contanti</span><span><span class="dot d-fat"></span>Incasso bonifico</span><span><span class="dot d-spesa"></span>Uscita</span><span><span class="dot d-pers"></span>Personale</span><span><span class="dot d-wait"></span>Da incassare</span><span><span class="dot" style="border:1.5px solid var(--accent);border-radius:3px"></span>Preventivo</span><span><span class="dot" style="border:1px dashed var(--muted);border-radius:3px"></span>Ore lavorate</span><span><span class="dot" style="background:var(--accent)"></span>Rimontaggio</span><span><span class="dot" style="background:var(--cash)"></span>Nota</span><span><span class="dot" style="border:2px solid var(--accent)"></span>Appuntamento</span></div>
   ${det || `<div class="hint">Tocca un giorno per vedere i movimenti e aggiungerne di nuovi.</div>`}`;
 }
 
@@ -1226,7 +1226,7 @@ function vSpese(){
   const maxC = Math.max(1,...cats.map(c=>c[1]));
   return head("Spese", `<button class="btn primary" data-act="newSpesa">${I.plus}Spesa</button>`) + `
   <div class="filters">${periodFilters()}<select id="fCat" aria-label="Categoria"><option value="">Tutte le categorie</option>${[...SPESA_CAT,...SPESA_CAT_PERS].map(c=>`<option ${UI.spCat===c?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
-  <div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile t-out"><div class="lab"><span class="dot d-spesa"></span>Uscite partita IVA</div><div class="val num">${eur(tP)}</div><div class="note">${periodLabel()}</div></div><div class="tile t-pers"><div class="lab"><span class="dot d-pers"></span>Spese personali</div><div class="val num">${eur(tPe)}</div><div class="note">${periodLabel()}</div></div></div>
+  <div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile t-out"><div class="lab"><span class="dot d-spesa"></span>Uscite</div><div class="val num">${eur(tP)}</div><div class="note">${periodLabel()}</div></div><div class="tile t-pers"><div class="lab"><span class="dot d-pers"></span>Spese personali</div><div class="val num">${eur(tPe)}</div><div class="note">${periodLabel()}</div></div></div>
   <div class="filters"><div class="seg">${[["","Tutte"],["piva","Partita IVA"],["personale","Personali"]].map(([k,l])=>`<button data-act="spTipoF" data-k="${k}" aria-pressed="${UI.spTipo===k}">${l}</button>`).join("")}</div></div>
   <div class="grid2">
     <div class="panel" style="grid-column:1/-1">${list.length?`<div class="list">${list.map(rowSpesa).join("")}</div><div class="list-foot"><span>${list.length} spese · ${periodLabel()}</span><span class="num">− ${eur(tot)}</span></div>`
