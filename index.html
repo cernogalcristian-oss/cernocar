@@ -1158,7 +1158,7 @@ function vCalendario(){
     const items = [...e.nota.map(rowNota), ...e.app.map(rowApp), ...e.rim.map(rowRimonto), ...e.prev.map(rowPrevPay), ...e.ore.map(rowOre), ...[...e.bon,...e.cash,...e.wait].filter(i=>!giaNelPrev(i)).map(rowInc), ...[...e.out,...e.pers].map(rowSpesa)];
     det = `<div class="panel" id="calDet"><h2>${esc(dayLabel(sel))} · ${fmtD(sel)}</h2>
       ${items.length ? `<div class="list">${items.join("")}</div>` : emptyBox("Niente in questo giorno","Aggiungi un movimento qui sotto.")}
-      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calNota">${I.plus}Nota</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
+      <div class="filters" style="margin-top:12px"><button class="btn primary" data-act="calPrev">${I.plus}Preventivo</button><button class="btn" data-act="calNota">${I.plus}Nota</button><button class="btn" data-act="calCarb">${I.plus}Benzina / GPL</button><button class="btn" data-act="calOre">${I.plus}Ore lavorate</button><button class="btn" data-act="calInc">${I.plus}Incasso</button><button class="btn" data-act="calSpesa" data-k="piva">${I.plus}Uscita P.IVA</button><button class="btn" data-act="calSpesa" data-k="personale">${I.plus}Spesa personale</button><button class="btn" data-act="calApp">${I.plus}Appuntamento</button></div></div>`;
   }
   return head("Calendario") + `
   <div class="filters"><div class="seg" role="group" aria-label="Vista"><button data-act="calVista" data-k="mese" aria-pressed="${!sett}">Mese</button><button data-act="calVista" data-k="settimana" aria-pressed="${sett}">Settimana</button></div></div>
@@ -1265,6 +1265,14 @@ const rowIncOPrev = i => { const p = i.preventivoId && S.preventivi.find(x=>x.id
 function rowNota(n){
   return `<button class="row" data-act="editNota" data-id="${esc(n.id)}" style="grid-template-columns:58px minmax(0,1fr)"><div class="when"><span class="chip" style="background:var(--cash-soft);color:var(--cash)">Nota</span></div>
   <div class="what"><div class="t" style="white-space:pre-wrap;font-weight:500">${esc(n.testo||"")}</div></div></button>`;
+}
+function formCarb(data){
+  formCarb.st = {carb:"Benzina", uso:"piva"};
+  openSheet("Benzina / GPL", `<div class="filters"><div class="seg" role="group" aria-label="Carburante"><button type="button" data-act="carbTipo" data-k="Benzina" aria-pressed="true">Benzina</button><button type="button" data-act="carbTipo" data-k="GPL" aria-pressed="false">GPL</button></div>
+    <div class="seg" role="group" aria-label="Per cosa"><button type="button" data-act="carbUso" data-k="piva" aria-pressed="true">Lavoro (P.IVA)</button><button type="button" data-act="carbUso" data-k="personale" aria-pressed="false">Personale</button></div></div>
+    <div class="form">${fld("cbImp","Quanto hai speso (\u20ac)","","text",false,'inputmode="decimal" placeholder="es. 40"')}${fld("cbData","Giorno",data||today(),"date")}</div>`,
+    `<span class="grow"></span><button class="btn primary" data-act="saveCarb">Salva</button>`);
+  setTimeout(() => document.getElementById("cbImp")?.focus(), 50);
 }
 function formNota(n = {}){
   formNota.cur = n;
@@ -1783,6 +1791,13 @@ const ACT = {
   calInc: () => formInc({}, {data:UI.calSel||today()}),
   calPrev: () => formPrev({data:UI.calSel||today()}),
   calNota: () => formNota({data:UI.calSel||today()}),
+  calCarb: () => formCarb(UI.calSel||today()),
+  carbTipo: (d,t) => { formCarb.st.carb = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
+  carbUso: (d,t) => { formCarb.st.uso = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
+  saveCarb: async () => { const st = formCarb.st, imp = r2(num(val("cbImp")));
+    if (!imp){ toast("Scrivi quanto hai speso"); return; }
+    const o = {tipo:st.uso, categoria: st.uso==="personale" ? "Spese auto" : "Carburante", descrizione:st.carb, fornitore:"", metodo:"Carta", data:val("cbData")||today(), importo:imp};
+    if (await save("spese", undefined, o)){ closeSheet(); toast(`${st.carb} ${eur(imp)} salvata`); } },
   editNota: d => formNota(S.note.find(x=>x.id===d.id)),
   saveNota: async () => { const n = formNota.cur, testo = val("nTesto");
     if (!testo){ toast("Scrivi la nota"); return; }
