@@ -1267,8 +1267,9 @@ function rowNota(n){
   <div class="what"><div class="t" style="white-space:pre-wrap;font-weight:500">${esc(n.testo||"")}</div></div></button>`;
 }
 function formCarb(data){
-  formCarb.st = {carb:"Benzina", uso:"piva"};
-  openSheet("Benzina / GPL", `<div class="filters"><div class="seg" role="group" aria-label="Carburante"><button type="button" data-act="carbTipo" data-k="Benzina" aria-pressed="true">Benzina</button><button type="button" data-act="carbTipo" data-k="GPL" aria-pressed="false">GPL</button></div></div>
+  formCarb.st = {carb:"Benzina", uso:"piva", pag:"Bancomat"};
+  openSheet("Benzina / GPL", `<div class="filters"><div class="seg" role="group" aria-label="Carburante"><button type="button" data-act="carbTipo" data-k="Benzina" aria-pressed="true">Benzina</button><button type="button" data-act="carbTipo" data-k="GPL" aria-pressed="false">GPL</button></div>
+    <div class="seg" role="group" aria-label="Come hai pagato"><button type="button" data-act="carbPag" data-k="Bancomat" aria-pressed="true">Bancomat</button><button type="button" data-act="carbPag" data-k="Contanti" aria-pressed="false">Contanti</button></div></div>
     <div class="form">${fld("cbImp","Quanto hai speso (\u20ac)","","text",false,'inputmode="decimal" placeholder="es. 40"')}${fld("cbData","Giorno",data||today(),"date")}</div>`,
     `<span class="grow"></span><button class="btn primary" data-act="saveCarb">Salva</button>`);
   setTimeout(() => document.getElementById("cbImp")?.focus(), 50);
@@ -1458,7 +1459,7 @@ function formSpesa(s = {}){
   </div><div class="form">
     ${fld("sData","Data",s.data,"date")}${fld("sImp","Importo (€)",s.importo||"","text",false,'inputmode="decimal"')}
     <div class="field"><label for="sCat">Categoria</label><select id="sCat">${(isPers(s)?SPESA_CAT_PERS:SPESA_CAT).concat([s.categoria].filter(c=>!(isPers(s)?SPESA_CAT_PERS:SPESA_CAT).includes(c))).map(c=>`<option ${c===s.categoria?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
-    <div class="field"><label for="sMet">Pagata con</label><select id="sMet">${["Carta","Contanti","Bonifico","Altro"].map(m=>`<option ${m===s.metodo?"selected":""}>${m}</option>`).join("")}</select></div>
+    <div class="field"><label for="sMet">Pagata con</label><select id="sMet">${["Bancomat","Carta","Contanti","Bonifico","Altro"].map(m=>`<option ${m===s.metodo?"selected":""}>${m}</option>`).join("")}</select></div>
     ${fld("sDesc","Descrizione",s.descrizione,"text",true,'placeholder="es. Stucco, carta abrasiva, nastro"')}${fld("sForn","Fornitore",s.fornitore,"text",true)}
   </div>`, `${s.id?delBtn("delSpesa"):""}<span class="grow"></span><button class="btn primary" data-act="saveSpesa">Salva</button>`);
 }
@@ -1792,11 +1793,12 @@ const ACT = {
   calNota: () => formNota({data:UI.calSel||today()}),
   calCarb: () => formCarb(UI.calSel||today()),
   carbTipo: (d,t) => { formCarb.st.carb = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
+  carbPag: (d,t) => { formCarb.st.pag = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
   carbUso: (d,t) => { formCarb.st.uso = d.k; t.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b===t))); },
   saveCarb: async () => { const st = formCarb.st, imp = r2(num(val("cbImp")));
     if (!imp){ toast("Scrivi quanto hai speso"); return; }
     // un solo veicolo per lavoro e privato: il carburante va sempre tra le spese di lavoro, categoria Carburante
-    const o = {tipo:"piva", categoria:"Carburante", descrizione:st.carb, fornitore:"", metodo:"Carta", data:val("cbData")||today(), importo:imp};
+    const o = {tipo:"piva", categoria:"Carburante", descrizione:st.carb, fornitore:"", metodo:st.pag, data:val("cbData")||today(), importo:imp};
     if (await save("spese", undefined, o)){ closeSheet(); toast(`${st.carb} ${eur(imp)} salvata`); } },
   editNota: d => formNota(S.note.find(x=>x.id===d.id)),
   saveNota: async () => { const n = formNota.cur, testo = val("nTesto");
