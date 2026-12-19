@@ -671,7 +671,7 @@ function vRiepilogo(){
     <div class="sp" style="opacity:${x.spese?1:0};width:${x.spese? Math.max(20,x.spese/max*100):0}%"></div><small>${x.m}</small></div>`).join("");
   const soglia = 85000, pct = Math.min(100, ty.fat/soglia*100);
   return head("Riepilogo", `<button class="btn primary" data-act="newIncasso">${I.plus}Incasso</button>`, `${MESI[M-1]} ${Y} · ${esc(S.cfg.nome||"imposta i tuoi dati in Impostazioni")}`) + `
-  <input id="q" type="search" class="search big" placeholder="Cerca targa o modello (es. GH512 o Panda)…" aria-label="Cerca targa o modello" value="${esc(UI.q||"")}" autocomplete="off">
+  <input id="q" type="search" class="search big" placeholder="Cerca targa, modello o cliente…" aria-label="Cerca targa o modello" value="${esc(UI.q||"")}" autocomplete="off">
   <div id="qRes">${risultatiHtml(UI.q)}</div>
   <div class="tiles">
     <div class="tile"><div class="lab"><span class="dot d-fat"></span>Fattura · bonifico</div><div class="val num">${eur(tm.fat)}</div><div class="note">incassato in ${MESI[M-1].toLowerCase()}</div></div>
@@ -711,6 +711,7 @@ function cerca(x, q){
   const n = normT(q), ql = q.toLowerCase();
   if (n.length >= 2 && [x.targa, ...(x.veicoli||[]).map(v=>v.targa)].some(t=>normT(t).includes(n))) return true;
   if ((x.veicoli||[]).some(v=>String(v.modello||"").toLowerCase().includes(String(q).trim().toLowerCase()))) return true;
+  if (x.clienteId && String(cliente(x.clienteId)?.nome||"").toLowerCase().includes(ql)) return true;
   return [x.modello, x.oggetto, x.descrizione].some(t => String(t||"").toLowerCase().includes(ql));
 }
 function risultatiHtml(q){
@@ -1253,7 +1254,7 @@ function vPreventivi(){
   UI._prevBase = prevFiltrati;
   return head("Preventivi", `<button class="btn primary" data-act="newPrev">${I.plus}Preventivo</button>`) + `
   <div class="filters"><div class="seg">${[["tutti","Tutti"],["bozza","Bozze"],["inviato","Inviati"],["accettato","Accettati"],["rifiutato","Rifiutati"]].map(([k,l])=>`<button data-act="prevTab" data-k="${k}" aria-pressed="${UI.prevTab===k}">${l}</button>`).join("")}</div>
-  <input id="pq" type="search" class="search" placeholder="Cerca targa o modello…" aria-label="Cerca targa o modello" value="${esc(UI.prevQ||"")}" autocomplete="off">
+  <input id="pq" type="search" class="search" placeholder="Cerca targa, modello o cliente…" aria-label="Cerca targa o modello" value="${esc(UI.prevQ||"")}" autocomplete="off">
   <select id="fTipoL" aria-label="Tipo di lavoro"><option value="">Tutti i tipi di lavoro</option>${tipiUsati.map(t=>`<option ${UI.prevTipo===t?"selected":""}>${esc(t)}</option>`).join("")}</select></div>
   <div class="panel" id="prevList">${prevListHtml(list)}</div>`;
 }
